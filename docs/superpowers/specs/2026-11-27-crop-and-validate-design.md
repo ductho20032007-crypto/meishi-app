@@ -1,4 +1,4 @@
-# Meishi App v1.1 — Auto-crop & AI validation (design)
+# Meishi App v1.1 — Auto-crop, AI validation & duplicate detection (design)
 
 Ngày: 2026-11-27 · Trạng thái: chờ duyệt · Bổ sung cho `2026-11-20-meishi-app-design.md`
 
@@ -86,10 +86,40 @@ Lỗi dùng chung phân loại của `gemini.js` (busy/quota → để lại ch�
 - ④ Sửa: dòng cảnh báo ngắn dưới trường có `warn`/`error`.
 - ⑦ Cài đặt: cập nhật ghi chú quyền riêng tư (thông tin công ty được tra cứu qua Google Search).
 
-## 3. Ngoài phạm vi
-Tra cứu thông tin cá nhân; tự sửa dữ liệu; lưu ảnh gốc; crop bằng Gemini.
+## 3. Phát hiện danh thiếp trùng
 
-## 4. Kiểm thử
+### Căn cứ (thuần, `src/lib/duplicates.js`, chạy trên máy, không tốn quota)
+| Mức | Dấu hiệu | Ý nghĩa |
+|---|---|---|
+| `certain` | Trùng **email** (lowercase, trim) | Cùng người |
+| `certain` | Trùng **số di động** chuẩn hoá (bỏ `-`/khoảng trắng/ngoặc; `+81 90…`→`090…`, `+84 9…`→`09…`) | Cùng người |
+| `likely` | Trùng **họ tên** chuẩn hoá (bỏ khoảng trắng, NFKC, bỏ dấu tiếng Việt, lowercase) **và** cùng `companyId` | Cùng người (có thể đổi chức danh) |
+| `likely` | Trùng **nameKana** hoặc **nameLatin** chuẩn hoá **và** cùng `companyId` | Cùng người (kanji có thể bị OCR sai) |
+| `possible` | Trùng họ tên chuẩn hoá nhưng **khác công ty** | Có thể chuyển việc hoặc trùng tên |
+
+Không dùng số office/fax (dùng chung cả công ty). Bỏ qua cặp đã đánh dấu "không phải trùng" hoặc đã liên kết.
+`findDuplicates(card, allCards)` → `[{ id, level, reasons: ['email'|'mobile'|'name+company'|'kana+company'|'latin+company'|'name'] }]`, sắp theo mức.
+
+### Xử lý
+- Tính lại khi OCR xong, khi sửa thẻ, khi pull dữ liệu mới (tính động từ danh sách thẻ, không lưu kết quả).
+- ③ Chi tiết: khối **"Có thể trùng với"**: thẻ kia (thumbnail, tên, công ty, ngày chụp, lý do), 3 lựa chọn:
+  1. **Gộp** → màn so sánh 2 cột: mặc định giữ **thẻ mới hơn** làm chính; với mỗi trường khác nhau chọn giá trị (mặc định: giá trị của thẻ chính, trường trống lấy từ thẻ kia); `tags` hợp nhất, `memo` nối hai đoạn; tuỳ chọn **giữ ảnh cũ** → ảnh mặt trước thẻ bị gộp chuyển thành `images/<keepId>-prev-<dropId>.jpg` và ghi vào `card.previousImages`. Thẻ còn lại bị xoá (qua `deleteCard`, cùng transaction + outbox). `reportsTo` của người khác trỏ tới thẻ bị xoá được trỏ sang thẻ chính.
+  2. **Không phải trùng** → thêm id vào `notDuplicateOf` của **cả hai** thẻ.
+  3. **Cùng người, giữ cả hai** (đổi chức danh / chuyển công ty) → thêm id vào `linkedCards` của cả hai; ③ hiện mục **"Lịch sử danh thiếp"** liệt kê các thẻ liên kết theo ngày chụp.
+- ① Danh sách: chip lọc **"Nghi trùng (n)"** (thẻ có ít nhất một ứng viên `certain`/`likely`) + huy hiệu nhỏ trên dòng.
+- ⑥ Sơ đồ tổ chức: không đổi (thẻ liên kết ở công ty cũ vẫn hiện ở công ty cũ).
+
+### Dữ liệu (card)
+`notDuplicateOf: string[]`, `linkedCards: string[]`, `previousImages: string[]` (mặc định `[]`).
+Khi xung đột đồng bộ: 3 mảng này hợp nhất (union) như `tags`.
+
+## 4. Ngoài phạm vi
+Tra cứu thông tin cá nhân; tự sửa dữ liệu; lưu ảnh gốc; crop bằng Gemini; tự gộp trùng không hỏi.
+
+## 5. Kiểm thử
+- Trùng: bảng ví dụ cho từng căn cứ (email khác hoa/thường, `+81 90-1234-5678` vs `09012345678`, tên có/không khoảng trắng,
+  tên tiếng Việt có/không dấu, kana, cùng tên khác công ty), loại trừ `notDuplicateOf`/`linkedCards`; `mergeCards` (chọn trường,
+  tags/memo, ảnh cũ, xoá thẻ phụ + outbox, trỏ lại `reportsTo`), link/not-duplicate ghi đối xứng; merge đồng bộ union 3 mảng.
 - Unit: `orderCorners`, homography + `warpCard` (ảnh tổng hợp: tứ giác biết trước → kiểm tra điểm ảnh góc/tâm), snap tỉ lệ,
   từng check L1–L8 (bảng ví dụ đúng/sai), parse/sanitize kết quả AI (JSON trong text, mức không hợp lệ, nguồn), luồng repo
   (validate sau OCR, stale khi sửa, lỗi quota giữ pending, chính sách merge `validation`).
