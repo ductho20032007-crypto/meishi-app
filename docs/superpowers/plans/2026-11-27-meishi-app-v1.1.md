@@ -77,3 +77,12 @@
 - `navigator.storage.persist()` requested once after setup (ignore failures); Settings shows "Bộ nhớ bền vững: có/không" and the add-to-home-screen hint.
 - `scripts/repo-snapshot.mjs [--compare file]`: lists `meishi-data` paths + SHAs via the GitHub API (token from .env.local, never printed) to a JSON file in the scratchpad; `--compare` reports missing/changed non-test files. Used before/after every E2E and deploy.
 - Deploy checklist (spec §10) added to `README.md`.
+
+### Task 11: Polish from v1 E2E (2026-11-27)
+- Daily quota: when Gemini 429 body says per-day limit exceeded (RESOURCE_EXHAUSTED + "per day"/`PerDay` quota id) for all models → set `meta.geminiQuotaUntil` (next 00:00 America/Los_Angeles, i.e. Pacific midnight) and skip OCR/AI-validate jobs until then; Banner shows "Gemini daily quota used up — cards will be read after HH:MM". Tests.
+- Cross-device OCR lock: before OCR, write `ocrLock: { device, at }` on the card (synced); other devices skip a card locked < 10 min ago by another device; lock cleared on finish/fail. `device` = random id in localStorage. Merge policy: newer `at` wins. Tests.
+- DetailView/EditView: loading state until the first Dexie read resolves (no "(no name)/waiting" flash).
+- Outbox count in Settings/Banner/List = number of distinct cards/companies pending (images grouped with their card).
+- Offline Japanese font: rely on system JP fonts first in the font stack (`'Hiragino Sans','Yu Gothic UI','Noto Sans JP',…`) so missing subsets don't change layout; keep Google Fonts as enhancement.
+- Language segment: visible span must not intercept pointer events (`pointer-events: none` on decorative span, label handles the tap).
+- Re-run OCR smoke for VI/EN fixtures after quota reset.
