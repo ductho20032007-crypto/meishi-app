@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { PNG } from 'pngjs'
-import { createCvLoader, detectCard, LOW_CONFIDENCE } from '../../src/lib/detectCard.js'
+import { createCvLoader, detectCard, rotatedRectPoints, LOW_CONFIDENCE } from '../../src/lib/detectCard.js'
+import { orderCorners } from '../../src/lib/crop.js'
 
 // Vitest's module runner awaits the namespace of externalized deps; opencv-js's module.exports is a
 // Promise, so its namespace is thenable and `import()` throws under Vitest (not in the browser build,
@@ -77,6 +78,76 @@ describe('detectCard (fixtures)', () => {
   })
 })
 
+
+// Paint axis-aligned rectangles (later ones on top) onto a brown desk; returns RGBA image.
+function scene(width, height, rects, desk = [120, 90, 60, 255]) {
+  const data = new Uint8ClampedArray(width * height * 4)
+  for (let i = 0; i < data.length; i += 4) data.set(desk, i)
+  for (const { x0, y0, x1, y1, c, cut = 0 } of rects) {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      if (cut && (x1 - x) + (y - y0) < cut) continue // chop the top-right corner (pentagon)
+      data.set(c, (y * width + x) * 4)
+    }
+  }
+  return { data, width, height }
+}
+const near = (corners, truth, tol) => corners && corners.every(([x, y], i) => Math.hypot(x - truth[i][0], y - truth[i][1]) < tol)
+const rectCorners = ({ x0, y0, x1, y1 }) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+describe('detectCard: card lying on a larger sheet of paper', () => {
+  const W = 1000, H = 800
+  const sheet = { x0: 50, y0: 82, x1: 950, y1: 718, c: [200, 200, 200, 255] } // 900×636 (A4, ratio 1.415)
+  it('picks the card (25% of the image), not the sheet', () => {
+    const card = { x0: 210, y0: 225, x1: 790, y1: 575, c: [252, 252, 252, 255] } // 580×350 (≈91:55)
+    const { corners, confidence } = detectCard(scene(W, H, [sheet, card]), cv)
+    expect(near(corners, rectCorners(card), 0.03 * Math.hypot(W, H))).toBe(true)
+    expect(confidence).toBeGreaterThanOrEqual(LOW_CONFIDENCE)
+  })
+  it('never returns the sheet with confidence ≥ LOW_CONFIDENCE when the card is small (~10%)', () => {
+    const card = { x0: 340, y0: 300, x1: 700, y1: 518, c: [252, 252, 252, 255] } // 360×218 ≈ 9.8%
+    const { corners, confidence } = detectCard(scene(W, H, [sheet, card]), cv)
+    const tol = 0.03 * Math.hypot(W, H)
+    if (near(corners, rectCorners(sheet), tol)) expect(confidence).toBeLessThan(LOW_CONFIDENCE)
+    else expect(near(corners, rectCorners(card), tol)).toBe(true)
+  })
+})
+
+describe('detectCard: confidence penalties and fallback', () => {
+  it('halves confidence when the quad touches the image border', () => {
+    const W = 1000, H = 605
+    const { corners, confidence } = detectCard(scene(W, H, [{ x0: 1, y0: 1, x1: 999, y1: 604, c: [250, 250, 250, 255] }]), cv)
+    if (corners) expect(confidence).toBeLessThanOrEqual(0.5)
+  })
+  it('gives a card-ratio quad higher confidence than an off-ratio (square) one', () => {
+    const W = 1000, H = 800
+    const good = detectCard(scene(W, H, [{ x0: 170, y0: 160, x1: 830, y1: 559, c: [250, 250, 250, 255] }]), cv)
+    const square = detectCard(scene(W, H, [{ x0: 250, y0: 150, x1: 750, y1: 650, c: [250, 250, 250, 255] }]), cv)
+    expect(good.confidence).toBeGreaterThan(0.9)
+    expect(square.confidence).toBeLessThan(LOW_CONFIDENCE)
+  })
+  it('falls back to minAreaRect for a non-quad shape (pentagon) with confidence ≤ 0.45', () => {
+    const W = 1000, H = 700
+    const pent = { x0: 150, y0: 150, x1: 750, y1: 520, c: [250, 250, 250, 255], cut: 220 }
+    const { corners, confidence } = detectCard(scene(W, H, [pent]), cv)
+    expect(confidence).toBeGreaterThan(0)
+    expect(confidence).toBeLessThanOrEqual(0.45)
+    expect(near(corners, rectCorners(pent), 15)).toBe(true)
+  })
+})
+
+describe('rotatedRectPoints', () => {
+  const rect = { center: { x: 100, y: 50 }, size: { width: 80, height: 40 }, angle: 30 }
+  it('matches cv.RotatedRect.points and the manual fallback', () => {
+    const viaCv = orderCorners(rotatedRectPoints(cv, rect))
+    const manual = orderCorners(rotatedRectPoints({}, rect))
+    viaCv.forEach(([x, y], i) => { expect(x).toBeCloseTo(manual[i][0], 3); expect(y).toBeCloseTo(manual[i][1], 3) })
+  })
+  it('manual fallback: axis-aligned rect gives its corners', () => {
+    const pts = orderCorners(rotatedRectPoints({}, { center: { x: 50, y: 30 }, size: { width: 40, height: 20 }, angle: 0 }))
+    expect(pts).toEqual([[30, 20], [70, 20], [70, 40], [30, 40]])
+  })
+})
+
 describe('createCvLoader', () => {
   it('memoises the loaded module', async () => {
     let calls = 0
@@ -95,6 +166,14 @@ describe('createCvLoader', () => {
     mod.Mat = function () {}
     mod.onRuntimeInitialized()
     expect(await p).toBe(mod)
+  })
+
+  it("rejects with kind 'cv_unavailable' when the runtime never initialises, then allows a retry", async () => {
+    let n = 0
+    const fake = { Mat: function () {} }
+    const load = createCvLoader(async () => (n++ === 0 ? {} : fake), { initTimeoutMs: 20 })
+    await expect(load()).rejects.toMatchObject({ kind: 'cv_unavailable' })
+    expect(await load()).toBe(fake)
   })
 
   it("rejects with kind 'cv_unavailable' and allows a retry later", async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { orderCorners, homography, applyH, targetSize, warpCard, defaultCorners } from '../../src/lib/crop.js'
+import { orderCorners, homography, applyH, targetSize, warpCard, defaultCorners, isValidQuad } from '../../src/lib/crop.js'
 
 const TL = [10, 20], TR = [210, 30], BR = [200, 150], BL = [5, 140]
 
@@ -156,5 +156,82 @@ describe('defaultCorners', () => {
   })
   it('accepts a custom inset', () => {
     expect(defaultCorners(200, 100, 0)).toEqual([[0, 0], [200, 0], [200, 100], [0, 100]])
+  })
+})
+
+describe('isValidQuad', () => {
+  const opts = { width: 1000, height: 600 }
+  it('accepts a normal convex quad', () => {
+    expect(isValidQuad([[10, 20], [900, 40], [880, 560], [20, 540]], opts)).toBe(true)
+  })
+  it('rejects collinear corners', () => {
+    expect(isValidQuad([[0, 0], [500, 0], [1000, 0], [500, 500]], opts)).toBe(false)
+  })
+  it('rejects a duplicate corner', () => {
+    expect(isValidQuad([[10, 10], [10, 10], [800, 500], [20, 500]], opts)).toBe(false)
+  })
+  it('rejects a sliver (area below minAreaRatio of the image)', () => {
+    expect(isValidQuad([[0, 0], [1000, 0], [1000, 3], [0, 3]], opts)).toBe(false) // 0.5% < 1%
+    expect(isValidQuad([[0, 0], [1000, 0], [1000, 3], [0, 3]], { ...opts, minAreaRatio: 0.001 })).toBe(true)
+  })
+  it('rejects a concave quad', () => {
+    expect(isValidQuad([[0, 0], [1000, 0], [300, 300], [0, 600]], opts)).toBe(false)
+  })
+  it('accepts a self-intersecting (bow-tie) input once ordered with orderCorners', () => {
+    const bowtie = [[0, 0], [600, 400], [600, 0], [0, 400]]
+    expect(isValidQuad(bowtie, opts)).toBe(false)
+    expect(isValidQuad(orderCorners(bowtie), opts)).toBe(true)
+  })
+  it('rejects non-finite or wrong-length input', () => {
+    expect(isValidQuad([[0, 0], [1, 0], [1, 1]], opts)).toBe(false)
+    expect(isValidQuad([[0, 0], [NaN, 0], [100, 100], [0, 100]], opts)).toBe(false)
+  })
+})
+
+describe('warpCard / homography reject degenerate quads', () => {
+  const src = { data: new Uint8ClampedArray(100 * 60 * 4), width: 100, height: 60 }
+  for (const [name, q] of Object.entries({
+    collinear: [[0, 0], [50, 0], [100, 0], [50, 50]],
+    duplicate: [[10, 10], [10, 10], [90, 50], [20, 50]],
+    sliver: [[0, 0], [100, 0], [100, 0.0001], [0, 0.0001]],
+    concave: [[0, 0], [100, 0], [30, 30], [0, 60]]
+  })) {
+    it(`warpCard throws kind 'invalid_quad' for a ${name} quad`, () => {
+      expect(() => warpCard(src, q, { w: 20, h: 12 })).toThrow(expect.objectContaining({ kind: 'invalid_quad' }))
+    })
+  }
+  it('homography throws on a singular system (repeated source points)', () => {
+    const dst = [[0, 0], [10, 0], [10, 10], [0, 10]]
+    expect(() => homography([[0, 0], [0, 0], [0, 0], [0, 0]], dst)).toThrow(expect.objectContaining({ kind: 'invalid_quad' }))
+    expect(() => homography([[0, 0], [5, 5], [10, 10], [20, 20]], dst)).toThrow(expect.objectContaining({ kind: 'invalid_quad' }))
+  })
+  it('identity warp reproduces a tiny image exactly', () => {
+    const sw = 4, sh = 3, sd = new Uint8ClampedArray(sw * sh * 4)
+    for (let i = 0; i < sw * sh; i++) sd.set([i * 20, 255 - i * 20, i, 255], i * 4)
+    const out = warpCard({ data: sd, width: sw, height: sh }, [[0, 0], [sw, 0], [sw, sh], [0, sh]], { w: sw, h: sh })
+    expect(Array.from(out.data)).toEqual(Array.from(sd))
+  })
+})
+
+describe('orderCorners with rotations beyond 45 degrees (documented behaviour)', () => {
+  // landscape 455×275 card rotated by `deg` around (500, 500); returns its physical TL, TR, BR, BL
+  function card(deg) {
+    const t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t)
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {
+      const dx = sx * 455 / 2, dy = sy * 275 / 2
+      return [500 + dx * c - dy * s, 500 + dx * s + dy * c]
+    })
+  }
+  it('up to 45 degrees the physical TL stays TL and the output is landscape', () => {
+    const phys = card(30)
+    const o = orderCorners([phys[2], phys[0], phys[3], phys[1]])
+    expect(o[0]).toBe(phys[0])
+    expect(targetSize(o)).toEqual({ w: 1600, h: 967 })
+  })
+  it('beyond 45 degrees the card is read as portrait (physical BL becomes TL); user rotates 90° afterwards', () => {
+    const phys = card(60)
+    const o = orderCorners([phys[2], phys[0], phys[3], phys[1]])
+    expect(o[0]).toBe(phys[3])
+    expect(targetSize(o)).toEqual({ w: 967, h: 1600 })
   })
 })

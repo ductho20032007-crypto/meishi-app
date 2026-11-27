@@ -9,7 +9,7 @@ Ngày: 2026-11-27 · Trạng thái: chờ duyệt · Bổ sung cho `2026-11-20-m
 - **Chỉ lưu ảnh đã crop** (không lưu ảnh gốc lên repo).
 
 ### Luồng
-1. Người dùng chụp/chọn ảnh → app downscale (cạnh dài 1000px) → `detectCard()` tìm tứ giác lớn nhất.
+1. Người dùng chụp/chọn ảnh → app downscale (cạnh dài 1000px) → `detectCard()` tìm tứ giác **có điểm cao nhất theo diện tích × độ gần tỉ lệ thẻ 91:55**.
 2. Hiện `CropEditor`: ảnh + tứ giác 4 điểm kéo được (điểm chạm ≥ 44px, kính lúp nhỏ khi kéo).
    Nút: **Tự động** (chạy lại detect) · **Toàn ảnh** (4 góc = 4 góc ảnh) · **Xong**.
 3. **Xong** → `warpCard()` nắn phối cảnh về hình chữ nhật → ảnh JPEG (cạnh dài 1600px, q 0.85) → preview như hiện tại
@@ -18,11 +18,19 @@ Ngày: 2026-11-27 · Trạng thái: chờ duyệt · Bổ sung cho `2026-11-20-m
 
 ### Chi tiết kỹ thuật
 - OpenCV.js: gói `@techstark/opencv-js` (pin version), **chỉ import động ở màn Chụp** (chunk riêng, không vào bundle chính);
-  service worker precache chunk đó (tăng `maximumFileSizeToCacheInBytes`) → lần sau dùng offline.
-  Nếu OpenCV tải lỗi (offline lần đầu) → bỏ qua tự động, vẫn chỉnh tay được.
-- `detectCard(imageData)`: gray → GaussianBlur → Canny → dilate → findContours → approxPolyDP; chọn tứ giác lồi
-  lớn nhất có diện tích ≥ 20% ảnh; nếu không có, dùng `minAreaRect` của contour lớn nhất (nếu ≥ 20%); kèm điểm tin cậy.
+  chunk OpenCV (~15.6 MB, ~4 MB gzip) **không precache** (tránh bắt mọi lần cài đặt tải ~16 MB);
+  service worker cache lúc chạy (`CacheFirst`, cache `opencv`) khi mở màn Chụp lần đầu có mạng →
+  **tự động nhận diện chỉ dùng offline được sau ít nhất một lần mở màn Chụp khi online**.
+  Nếu OpenCV tải lỗi/quá thời gian (offline lần đầu) → bỏ qua tự động; **chỉnh tay luôn dùng được** (warp thuần JS).
+- `detectCard(imageData)`: gray → GaussianBlur → Canny (ngưỡng theo median độ xám) → dilate → findContours → approxPolyDP
+  (hoặc approx của bao lồi); chọn tứ giác lồi ≥ 20% ảnh **có điểm cao nhất theo diện tích × ratioScore** (độ gần 91:55,
+  về 0 khi lệch ±30%); nếu bên trong có tứ giác nhỏ hơn (≥ 5%) rõ ràng giống thẻ hơn (thẻ đặt trên tờ giấy) → chọn tứ giác đó;
+  nếu không có tứ giác, dùng `minAreaRect` của contour lớn nhất (nếu ≥ 20%, tin cậy ≤ 0,45).
+  Tin cậy = ratioScore × độ khớp diện tích, ×0,5 nếu phủ > 95% ảnh / chạm mép ảnh / còn chứa tứ giác giống thẻ khác; < 0,5 = thấp.
 - `orderCorners(pts)` → [TL, TR, BR, BL] (thuần, có test).
+- `isValidQuad(corners, { width, height })`: lồi thật sự, không trùng/thẳng hàng góc, diện tích ≥ 1% ảnh;
+  `warpCard` ném lỗi `kind: 'invalid_quad'` nếu không hợp lệ (CropEditor nên khóa nút **Xong** khi tứ giác không hợp lệ).
+  Xoay > 45°: thẻ ngang được hiểu là thẻ dọc → người dùng bấm Xoay 90° sau khi crop.
 - `warpCard(source, corners)`: **thuần JS** (homography 3×3 giải từ 4 cặp điểm + lấy mẫu bilinear) — không phụ thuộc OpenCV,
   nên chỉnh tay vẫn chạy khi OpenCV không tải được. Kích thước đích: trung bình độ dài 2 cặp cạnh đối; nếu tỉ lệ cách
   91:55 (≈1.655) trong ±8% thì snap về 91:55; giữ hướng dọc nếu tứ giác cao hơn rộng (名刺 dọc).

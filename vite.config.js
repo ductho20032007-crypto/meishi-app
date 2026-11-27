@@ -4,6 +4,10 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   base: '/meishi-app/',
+  // The lazily-loaded OpenCV.js chunk (opencvEntry-*.js) is ~15.6 MB by design (wasm embedded), so the
+  // limit (kB) is raised just above it. Trade-off: this also silences the warning for other chunks, so
+  // check app chunk sizes in the build output (all < 300 kB today) when reviewing bundle changes.
+  build: { chunkSizeWarningLimit: 16 * 1024 },
   plugins: [
     vue(),
     VitePWA({
