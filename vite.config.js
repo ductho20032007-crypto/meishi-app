@@ -19,7 +19,15 @@ export default defineConfig({
         ]
       },
       workbox: { navigateFallback: '/meishi-app/index.html', globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        // OpenCV.js chunk (~15.6 MB, ~4 MB gzip) is NOT precached: it would force every install to
+        // download it up front. It is cached on first use of the Capture screen (CacheFirst; file name
+        // is content-hashed) and works offline afterwards. Without it, manual cropping still works.
+        globIgnores: ['**/opencvEntry-*.js'],
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/opencvEntry-[\w-]+\.js$/, handler: 'CacheFirst',
+            options: { cacheName: 'opencv', cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 2 } }
+          },
           { urlPattern: /^https:\/\/fonts\.googleapis\.com\//, handler: 'StaleWhileRevalidate', options: { cacheName: 'google-fonts-css' } },
           {
             urlPattern: /^https:\/\/fonts\.gstatic\.com\//, handler: 'CacheFirst',

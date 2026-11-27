@@ -67,3 +67,12 @@
 ### Task 9: Release
 - Merge `feat/v1.1` → `main` (fast-forward), push, watch Deploy, smoke the deployed site (no keys → Welcome; with stubs not possible on prod → check assets/SW/opencv chunk 200), bump actions to versions without the Node-20 deprecation warning if available.
 - Run `scripts/validate-smoke.mjs` once (real Gemini).
+
+### Task 10: Data-preservation guards (spec base §10) — run BEFORE Task 9 release
+**Files:** `tests/fixtures/data/v1/{cards,companies}/*.json` (+ images), `tests/compat/v1-data.test.js`, `src/services/settings.js` or `App.vue` (persist), `tests/services/db-upgrade.test.js`, `scripts/repo-snapshot.mjs`
+- Fixture snapshot of v1-format data (copy shapes of real v1 cards: pending/done, with/without back image, companies with aliases/deptAliases/placeholders — fictional values). Test: current code (sync pull → repo → listing/orgChart/validate/duplicates) reads them without errors and without dropping fields; writing them back preserves every original key.
+- New card fields in v1.1 (`validation`, `notDuplicateOf`, `linkedCards`, `previousImages`, `career`) have defaults when absent; test.
+- If Dexie schema changes: `version(2)` + `upgrade()`; test that a v1 DB (cards + outbox items) upgraded keeps all rows and outbox.
+- `navigator.storage.persist()` requested once after setup (ignore failures); Settings shows "Bộ nhớ bền vững: có/không" and the add-to-home-screen hint.
+- `scripts/repo-snapshot.mjs [--compare file]`: lists `meishi-data` paths + SHAs via the GitHub API (token from .env.local, never printed) to a JSON file in the scratchpad; `--compare` reports missing/changed non-test files. Used before/after every E2E and deploy.
+- Deploy checklist (spec §10) added to `README.md`.

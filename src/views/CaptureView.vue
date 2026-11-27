@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 // ② Capture / confirm — native camera via a file input, rotate, optional back side, quick notes, save (OCR runs async).
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
@@ -9,6 +9,8 @@ import { getApp } from '../services/app.js'
 import { useLive } from '../composables/useLive.js'
 import { status } from '../stores/status.js'
 import { prepareImage, makeThumb } from '../lib/image.js'
+import { loadCv } from '../lib/detectCard.js'
+window.__loadCv = loadCv
 import { cardTags, todayLocal } from '../lib/listing.js'
 
 const { t } = useI18n()

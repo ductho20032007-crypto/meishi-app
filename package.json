@@ -12,6 +12,7 @@
     "ocr-smoke": "node scripts/ocr-smoke.mjs"
   },
   "dependencies": {
+    "@techstark/opencv-js": "5.0.0-release.1",
     "dexie": "^4.4.7",
     "vue": "^3.5.46",
     "vue-i18n": "^11.4.23",
@@ -23,6 +24,7 @@
     "@vue/test-utils": "^2.6.0",
     "fake-indexeddb": "^6.2.8",
     "jsdom": "^31.0.1",
+    "pngjs": "7.0.0",
     "qrcode": "^1.5.4",
     "vite": "^8.3.8",
     "vite-plugin-pwa": "^2.0.0",
