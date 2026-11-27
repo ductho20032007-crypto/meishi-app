@@ -261,3 +261,32 @@ src/
 (chỉ `meishi-data`, Contents R/W, hết hạn 2027-11-21), Gemini key `meishi-app` — lưu ở `.env.local` trên máy phát triển.
 Mỗi thiết bị mới: chạy `npm run setup-link` → quét QR (mục 3.5).
 Khi token/key hết hạn hoặc bị thu hồi: tạo mới, cập nhật `.env.local`, tạo lại QR và quét lại.
+
+## 10. Bảo toàn dữ liệu (yêu cầu bắt buộc — áp dụng cho mọi lần deploy, cập nhật, kiểm thử)
+
+**Nguyên tắc:** không lần deploy / cập nhật app / kiểm thử nào được làm mất ảnh hoặc thông tin danh thiếp đã lưu
+(trên repo `meishi-data` lẫn dữ liệu chưa đồng bộ trên thiết bị).
+
+1. **Tách biệt app và dữ liệu.** Deploy chỉ build/đăng repo `meishi-app` lên GitHub Pages; workflow CI không có token,
+   không đọc/ghi `meishi-data`. Dữ liệu chỉ thay đổi khi người dùng thao tác trong app.
+2. **Định dạng dữ liệu tương thích ngược.** Thay đổi schema của card/company chỉ được **thêm** trường (có giá trị mặc định
+   khi thiếu); không đổi tên, không xoá, không đổi nghĩa trường cũ; không đổi đường dẫn file (`cards/`, `companies/`, `images/`).
+   Code mới phải đọc được mọi JSON do các phiên bản trước ghi → bộ test **fixture dữ liệu cũ** (`tests/fixtures/data/v1/…`)
+   chạy trong `npm test` (CI chặn deploy nếu fail).
+3. **IndexedDB nâng cấp không xoá.** Mỗi thay đổi schema Dexie = `db.version(n+1)` kèm `upgrade()` chuyển dữ liệu; cấm xoá
+   bảng / `db.delete()` ngoài thao tác "Xoá key khỏi máy này" do người dùng xác nhận (có cảnh báo số thay đổi chưa đồng bộ).
+   Outbox (thay đổi chưa đồng bộ) phải còn nguyên sau khi service worker cập nhật phiên bản mới và tải lại trang.
+4. **Chống trình duyệt tự xoá.** Gọi `navigator.storage.persist()` sau khi cài đặt; khuyến nghị "Thêm vào màn hình chính"
+   (Safari iOS có thể xoá dữ liệu web của trang không được mở trong 7 ngày nếu không cài như app). Dữ liệu đã đồng bộ
+   luôn tải lại được từ `meishi-data`.
+5. **Không xoá hàng loạt.** Pull không xoá dữ liệu local khi cây remote rỗng/bị cắt (đã có, xem §3.4); mọi thao tác xoá
+   chỉ đến từ hành động xoá từng thẻ của người dùng.
+6. **Kiểm thử không đụng dữ liệu thật.** Unit/Playwright dùng GitHub giả lập. Kiểm thử end-to-end trên repo thật chỉ tạo thẻ
+   gắn tag `#e2e-test` và chỉ xoá đúng các thẻ/ảnh/công ty do chính lần test đó tạo (đối chiếu id đã ghi); liệt kê trước khi
+   xoá; tuyệt đối không "reset" repo. Trước và sau mỗi lần E2E: ghi lại danh sách file của `meishi-data`, đối chiếu rằng mọi
+   file không thuộc test vẫn còn nguyên (cùng SHA).
+7. **Khôi phục.** `meishi-data` là repo git: mọi thay đổi có lịch sử commit, khôi phục được bằng commit trước đó.
+   Màn Cài đặt có xuất CSV/vCard để sao lưu thủ công.
+
+**Checklist trước mỗi lần deploy (bắt buộc):** test fixture dữ liệu cũ pass · không có migration xoá trường/bảng ·
+build không chứa secret · sau deploy: mở app trên thiết bị đã có dữ liệu → số thẻ, ảnh, outbox không đổi.
