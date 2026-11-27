@@ -1,0 +1,69 @@
+# Meishi App v1.1 Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development. Steps use checkbox (`- [ ]`) syntax.
+
+**Goal:** Auto-crop (perspective-corrected) card photos, local + Gemini/Google-Search validation of card fields, and duplicate-card detection with overwrite / merge / not-duplicate / link actions.
+
+**Spec:** `docs/superpowers/specs/2026-11-27-crop-and-validate-design.md` (source of truth for behaviour, data shapes and check lists). Base spec: `2026-11-20-meishi-app-design.md`.
+
+**Architecture:** Pure logic in `src/lib/*` (TDD, Vitest), side effects in `src/services/*` (repo/sync/gemini patterns already established), views in `src/views/*` + `src/components/*` following existing view patterns, tokens and i18n (3 locales, parity test). Branch `feat/v1.1`.
+
+**Environment rules (all tasks):** run Vitest ONLY via PowerShell (`Set-Location C:\Users\LuatTV\Desktop\Work\meishi-app; npx vitest run`); `npm run build`; grep `dist/` for `github_pat_`, `AQ.`, `MEISHI_` → 0; never read `.env.local`; Playwright with stubbed GitHub/Gemini + FAKE keys unless the task says otherwise; commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
+---
+
+### Task 1: Crop geometry (pure)
+**Files:** `src/lib/crop.js`, `tests/lib/crop.test.js`
+- `orderCorners(points[4]) → [TL, TR, BR, BL]` (robust to any input order, rotated quads).
+- `homography(src[4], dst[4]) → 3×3` (solve 8×8 linear system), `applyH(H, x, y)`.
+- `targetSize(corners, { longSide = 1600, snap = 91/55, tolerance = 0.08 }) → { w, h }` — average opposite edge lengths, keep portrait if taller, snap ratio within tolerance.
+- `warpCard({ data, width, height }, corners, { w, h }) → { data, width, height }` — inverse mapping with bilinear sampling on RGBA `Uint8ClampedArray` (pure, no DOM), white for out-of-bounds.
+- `defaultCorners(width, height, inset = 0.06)`.
+- Tests: ordering permutations; homography maps the 4 points exactly; warp of a synthetic image (coloured quad on grey) → output corners/centre pixel colours; snapping/portrait.
+
+### Task 2: Card detection (OpenCV, lazy)
+**Files:** `src/lib/detectCard.js`, `tests/lib/detectCard.test.js` (node env), `package.json` (`@techstark/opencv-js` pinned exact)
+- `loadCv()` — dynamic `import('@techstark/opencv-js')`, resolves when runtime ready; memoised; rejects with `kind:'cv_unavailable'` on failure.
+- `detectCard(imageData, cv) → { corners: [TL,TR,BR,BL] | null, confidence }` per spec (downscale ≤1000px, gray, blur, Canny, dilate, contours, approxPolyDP, largest convex quad ≥20% area; fallback minAreaRect; scale back). Free all Mats.
+- Test with the 3 fixtures (decode PNG in Node via a small dev dependency such as `pngjs`, pinned): detected corners within 3% (of image diagonal) of the true card corners — derive true corners once by inspecting fixtures and hard-code them in the test with a comment.
+- vite config: OpenCV in its own chunk (only imported by CaptureView path); raise workbox `maximumFileSizeToCacheInBytes` to cover it; ensure main bundle size unchanged (report sizes).
+
+### Task 3: CropEditor + Capture integration
+**Files:** `src/components/CropEditor.vue`, `src/views/CaptureView.vue`, `src/lib/image.js` (add `fileToImageData`, `imageDataToJpeg`), i18n.
+- Flow per spec §1: after picking a photo (front or back) → decode → detect (if cv loads within ~8 s, else skip) → CropEditor (image fit to screen, SVG quad, 4 draggable handles ≥44px with pointer events + keyboard nudge, loupe while dragging, buttons Auto / Full image / Done / Cancel) → warp → JPEG → existing preview (rotate still works on the cropped image) → thumbnail from cropped.
+- Low confidence → default inset corners + hint "adjust the corners".
+- Playwright: fixture → editor shows detected quad near the card → drag one corner → Done → saved front image has the card aspect (~1.65) and no desk border (sample corner pixels are near-white/card colour).
+
+### Task 4: Local validation L1–L8
+**Files:** `src/lib/validate.js`, `tests/lib/validate.test.js`, `src/services/repo.js` (+tests)
+- `validateLocal(card, { locale }) → results[]` with codes L1–L8 exactly as spec table (messages as i18n keys + params, not literal text: `{ code, field, level, key, params, suggestion }`).
+- Area-code table JP/VN per spec (small, in `src/data/areaCodes.js`).
+- repo: compute `validation.local` in the OCR finalisation tx and in `updateCard`/`createCard`; mark `validation.ai.stale = true` when company-level fields change.
+- merge policy: `validation` auto-resolved by newer `at` (add to `mergeRecords` internal fields) + test.
+
+### Task 5: AI validation A1–A7
+**Files:** `src/services/validateAi.js`, `tests/services/validateAi.test.js`, `src/services/repo.js` (+tests), `scripts/validate-smoke.mjs`
+- Build request from company-level fields only (spec §2: companyRaw, website, email domains, address, office/fax phones, deptPath) — test that name/mobile/email local parts are never in the request body.
+- Gemini `generateContent` with `tools: [{ googleSearch: {} }]`, JSON in text (fenced or bare) parsed + sanitised (levels ok|warn|error|unknown, codes A1–A7, sources from `groundingMetadata.groundingChunks[].web` merged with model URLs, https only), messages in UI locale; reuse `gemini.js` classifyError, fallback models, timeout.
+- Queue: after successful OCR, enqueue an AI-validation job on the same serial queue (after pending OCR jobs); `repo.validateAi(id)` for the "Check again" button; busy/quota → `ai.status='pending'` retried by processPending; fatal → pause like OCR.
+- `scripts/validate-smoke.mjs`: one real call with the JA fixture's OCR JSON (fictional company) → prints sanitized result (no secrets).
+
+### Task 6: Validation UI
+**Files:** `src/components/ValidationPanel.vue`, `src/components/ValidationSheet.vue`, DetailView, ListView, EditView, SettingsView, i18n.
+- Detail: summary block + per-field level icons; tap → sheet with message, suggestion + Apply (`updateCard`), sources links (open in new tab, `rel="noopener"`), Check again, stale/pending states.
+- List: small ❌/⚠️ badge. Edit: inline hint under fields with warn/error. Settings privacy note updated.
+
+### Task 7: Duplicate detection + actions (logic)
+**Files:** `src/lib/duplicates.js`, `tests/lib/duplicates.test.js`, `src/services/repo.js` (+tests), `src/lib/merge.js` (+tests)
+- `findDuplicates(card, allCards)` per spec §3 (levels certain/likely/possible, reasons, exclusions).
+- repo actions: `overwriteCard(oldId, newId)` (spec §3 option 0: keep old id, non-empty new fields win, tags union, memo join, met* from new, images replaced + old to `previousImages` as `images/<oldId>-prev-<n>.jpg`, `career` entry, reportsTo reset, new card deleted; all in one tx + outbox), `mergeCards(keepId, dropId, choices, { keepOldImage })`, `markNotDuplicate(a, b)`, `linkCards(a, b)` (symmetric), re-point other cards' `reportsTo` from dropped id.
+- merge policy: union for `notDuplicateOf`, `linkedCards`, `previousImages`, `career` (key until+title+deptPath).
+
+### Task 8: Duplicate UI
+**Files:** `src/components/DuplicatePanel.vue`, `src/views/MergeView.vue` (route `/merge/:a/:b`), DetailView (duplicates block, "Career" + "Linked cards" sections, previous images), ListView (chip "Possible duplicates (n)" + badge), router, i18n.
+- Overwrite is the suggested default when same company; confirm sheet summarises what changes (old → new title/dept).
+- Playwright: two cards same email, second promoted (課長→部長, dept changed) → Overwrite → one card remains with new title, career shows old position, org chart shows new position; Merge flow; Not duplicate hides prompt; Link shows history.
+
+### Task 9: Release
+- Merge `feat/v1.1` → `main` (fast-forward), push, watch Deploy, smoke the deployed site (no keys → Welcome; with stubs not possible on prod → check assets/SW/opencv chunk 200), bump actions to versions without the Node-20 deprecation warning if available.
+- Run `scripts/validate-smoke.mjs` once (real Gemini).
