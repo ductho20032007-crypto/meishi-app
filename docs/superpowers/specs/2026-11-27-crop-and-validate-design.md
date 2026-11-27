@@ -1,0 +1,98 @@
+# Meishi App v1.1 — Auto-crop & AI validation (design)
+
+Ngày: 2026-11-27 · Trạng thái: chờ duyệt · Bổ sung cho `2026-11-20-meishi-app-design.md`
+
+## 1. Tự crop danh thiếp (nắn phối cảnh)
+
+### Quyết định
+- Tự tìm 4 góc **trên máy** bằng OpenCV.js + **khung 4 góc kéo chỉnh tay** ngay ở màn ② Chụp.
+- **Chỉ lưu ảnh đã crop** (không lưu ảnh gốc lên repo).
+
+### Luồng
+1. Người dùng chụp/chọn ảnh → app downscale (cạnh dài 1000px) → `detectCard()` tìm tứ giác lớn nhất.
+2. Hiện `CropEditor`: ảnh + tứ giác 4 điểm kéo được (điểm chạm ≥ 44px, kính lúp nhỏ khi kéo).
+   Nút: **Tự động** (chạy lại detect) · **Toàn ảnh** (4 góc = 4 góc ảnh) · **Xong**.
+3. **Xong** → `warpCard()` nắn phối cảnh về hình chữ nhật → ảnh JPEG (cạnh dài 1600px, q 0.85) → preview như hiện tại
+   (vẫn có Xoay 90°, Chụp lại, Mặt sau — mặt sau cũng qua CropEditor).
+4. Không tìm được tứ giác (tin cậy thấp) → khung mặc định lùi vào 6% mỗi cạnh, người dùng chỉnh tay.
+
+### Chi tiết kỹ thuật
+- OpenCV.js: gói `@techstark/opencv-js` (pin version), **chỉ import động ở màn Chụp** (chunk riêng, không vào bundle chính);
+  service worker precache chunk đó (tăng `maximumFileSizeToCacheInBytes`) → lần sau dùng offline.
+  Nếu OpenCV tải lỗi (offline lần đầu) → bỏ qua tự động, vẫn chỉnh tay được.
+- `detectCard(imageData)`: gray → GaussianBlur → Canny → dilate → findContours → approxPolyDP; chọn tứ giác lồi
+  lớn nhất có diện tích ≥ 20% ảnh; nếu không có, dùng `minAreaRect` của contour lớn nhất (nếu ≥ 20%); kèm điểm tin cậy.
+- `orderCorners(pts)` → [TL, TR, BR, BL] (thuần, có test).
+- `warpCard(source, corners)`: **thuần JS** (homography 3×3 giải từ 4 cặp điểm + lấy mẫu bilinear) — không phụ thuộc OpenCV,
+  nên chỉnh tay vẫn chạy khi OpenCV không tải được. Kích thước đích: trung bình độ dài 2 cặp cạnh đối; nếu tỉ lệ cách
+  91:55 (≈1.655) trong ±8% thì snap về 91:55; giữ hướng dọc nếu tứ giác cao hơn rộng (名刺 dọc).
+- Thumbnail tạo từ ảnh đã crop.
+
+## 2. Kiểm tra tính đúng đắn (Validate)
+
+### Quyết định
+- **Nhóm L (trên máy)**: luôn tự chạy sau OCR và mỗi lần lưu thẻ.
+- **Nhóm A (Gemini + Google Search)**: tự chạy sau OCR (xếp hàng sau OCR, cùng hàng đợi tuần tự) + nút **Kiểm tra lại**.
+- **Không tra cứu thông tin cá nhân**: chỉ gửi trường cấp công ty cho AI.
+- Kết quả chỉ là **gợi ý** — không bao giờ tự sửa; người dùng bấm "Áp dụng".
+
+### Điểm kiểm tra nhóm L (thuần, `src/lib/validate.js`)
+| Mã | Trường | Kiểm tra |
+|---|---|---|
+| L1 | emails | Định dạng hợp lệ; nghi lỗi OCR: `rn`/`m`, `0`/`o`, `1`/`l`, `,` thay `.`, khoảng trắng, ký tự toàn khổ |
+| L2 | emails ↔ website | Domain email trùng (hoặc là subdomain/parent) domain website trên thẻ |
+| L3 | emails | Các email trên cùng thẻ cùng domain |
+| L4 | phones | Số chữ số đúng theo quốc gia (JP 10–11, VN 10; +81/+84 được chuẩn hoá); loại số khớp đầu số (JP 070/080/090, VN 03/05/07/08/09 = mobile) |
+| L5 | phones ↔ address | Mã vùng khớp thành phố (bảng nhỏ: JP 03 Tokyo, 06 Osaka, 052 Nagoya, 011 Sapporo, 092 Fukuoka, 045 Yokohama, 075 Kyoto, 078 Kobe…; VN 024 Hà Nội, 028 TP.HCM, 0236 Đà Nẵng, 0225 Hải Phòng, 0292 Cần Thơ…) — chỉ cảnh báo khi cả hai đều nhận diện được |
+| L6 | address | Mã bưu điện đúng định dạng (JP `〒?\d{3}-?\d{4}`, VN 6 số nếu có) |
+| L7 | title ↔ rank / deptPath | rank khớp từ điển (nếu chức danh có trong từ điển); chức danh không lặp phần phòng ban |
+| L8 | name / nameKana / nameLatin | kana chỉ gồm hiragana/khoảng trắng; Latin chỉ chữ cái Latin + dấu; tên không chứa số/ký hiệu |
+
+### Điểm kiểm tra nhóm A (`src/services/validateAi.js`)
+Dữ liệu gửi đi: `companyRaw`, `website`, **domain** của các email (không gửi phần trước @), `address`,
+số **office/fax** (không gửi số mobile), `deptPath`. Không gửi tên người, mobile, ảnh.
+
+| Mã | Trường | Kiểm tra |
+|---|---|---|
+| A1 | company | Công ty có tồn tại; tên chính thức (pháp nhân, cách viết chuẩn) |
+| A2 | website | Có phải website chính thức của công ty |
+| A3 | emails (domain) | Domain email có phải domain công ty đang dùng |
+| A4 | address | Địa chỉ tồn tại; khớp trụ sở/chi nhánh công bố; mã bưu điện khớp địa chỉ |
+| A5 | phones (office/fax) | Khớp số đại diện/chi nhánh công bố |
+| A6 | deptPath | Phòng ban có trong cơ cấu công khai (không tìm thấy = `unknown`, không phải lỗi) |
+| A7 | các trường trên | Nghi đọc nhầm OCR + gợi ý sửa |
+
+Gemini: `tools: [{ googleSearch: {} }]`, yêu cầu trả JSON (parse từ text nếu model không cho dùng `responseSchema` kèm tool);
+nguồn lấy từ `groundingMetadata.groundingChunks` (+ URL model trích). Thông điệp viết theo ngôn ngữ giao diện hiện tại.
+Lỗi dùng chung phân loại của `gemini.js` (busy/quota → để lại chạy sau; auth/region/bad_request → tạm dừng hàng đợi như OCR).
+
+### Mô hình dữ liệu (card)
+```json
+"validation": {
+  "local": { "at": "ISO", "results": [ { "code": "L2", "field": "emails", "level": "warn", "message": "...", "suggestion": null } ] },
+  "ai": { "at": "ISO", "model": "gemini-…", "status": "done|pending|error", "error": null, "stale": false,
+          "results": [ { "code": "A4", "field": "address", "level": "ok|warn|error|unknown", "message": "...",
+                          "suggestion": "...|null", "sources": [ { "title": "...", "url": "https://..." } ] } ] }
+}
+```
+- `level`: `ok` ✅ · `warn` ⚠️ · `error` ❌ · `unknown` (không đủ thông tin, không hiển thị như lỗi).
+- `validation` là trường do app quản lý: khi xung đột đồng bộ → tự chọn bản có `at` mới hơn (không hiện trong hộp thoại xung đột).
+- Sửa các trường liên quan (company/website/emails/address/phones/deptPath) → `ai.stale = true` (không tự chạy lại để tiết kiệm quota); `local` tính lại ngay.
+
+### Giao diện
+- ③ Chi tiết: khối **"Kiểm tra"** dưới tên: tóm tắt (vd "1 lỗi · 2 cảnh báo · kiểm tra AI 27/11 22:10"), trạng thái đang kiểm tra / cũ (stale), nút **Kiểm tra lại**.
+  Mỗi dòng trường có biểu tượng mức; chạm → sheet: thông điệp, gợi ý + nút **Áp dụng** (→ `updateCard`), link nguồn.
+- ① Danh sách: huy hiệu ❌/⚠️ nhỏ trên dòng thẻ có lỗi/cảnh báo.
+- ④ Sửa: dòng cảnh báo ngắn dưới trường có `warn`/`error`.
+- ⑦ Cài đặt: cập nhật ghi chú quyền riêng tư (thông tin công ty được tra cứu qua Google Search).
+
+## 3. Ngoài phạm vi
+Tra cứu thông tin cá nhân; tự sửa dữ liệu; lưu ảnh gốc; crop bằng Gemini.
+
+## 4. Kiểm thử
+- Unit: `orderCorners`, homography + `warpCard` (ảnh tổng hợp: tứ giác biết trước → kiểm tra điểm ảnh góc/tâm), snap tỉ lệ,
+  từng check L1–L8 (bảng ví dụ đúng/sai), parse/sanitize kết quả AI (JSON trong text, mức không hợp lệ, nguồn), luồng repo
+  (validate sau OCR, stale khi sửa, lỗi quota giữ pending, chính sách merge `validation`).
+- `detectCard` chạy với 3 ảnh fixture trong Node (OpenCV.js chạy được trong Node) → góc nằm trong sai số 3% so với góc thật.
+- Playwright (stub GitHub/Gemini): chụp → CropEditor → kéo góc → Xong → ảnh crop; chi tiết hiển thị kết quả kiểm tra, Áp dụng gợi ý.
+- Gọi Gemini thật 1 lần cho validate với fixture JA (thông tin hư cấu → kỳ vọng A1 `unknown`/`warn`, không crash).
