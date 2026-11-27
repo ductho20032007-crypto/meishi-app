@@ -102,7 +102,18 @@ Không dùng số office/fax (dùng chung cả công ty). Bỏ qua cặp đã đ
 
 ### Xử lý
 - Tính lại khi OCR xong, khi sửa thẻ, khi pull dữ liệu mới (tính động từ danh sách thẻ, không lưu kết quả).
-- ③ Chi tiết: khối **"Có thể trùng với"**: thẻ kia (thumbnail, tên, công ty, ngày chụp, lý do), 3 lựa chọn:
+- ③ Chi tiết: khối **"Có thể trùng với"**: thẻ kia (thumbnail, tên, công ty, ngày chụp, lý do), 4 lựa chọn:
+  0. **Ghi đè** (gợi ý mặc định khi cùng công ty — người đó chuyển bộ phận / thăng chức) → một chạm, không cần chọn từng trường:
+     - Giữ **thẻ cũ** (cùng `id`, nên `reportsTo` của người khác, liên kết, lịch sử vẫn đúng); thông tin của **thẻ mới hơn**
+       (theo ngày gặp `metAt`, rồi `createdAt`) ghi đè lên: mọi trường thông tin trên danh thiếp có giá trị ở thẻ mới
+       (deptPath, title, rank, phones, emails, address, website, nameKana, nameLatin, companyRaw, ocrSnapshot…) thay giá trị cũ;
+       trường thẻ mới để trống thì giữ giá trị cũ. `tags` hợp nhất, `memo` nối, `metAt`/`metPlace` lấy của thẻ mới.
+     - Ảnh mặt trước/sau của thẻ mới thay ảnh của thẻ cũ (cùng đường dẫn `images/<oldId>-front.jpg`); ảnh cũ chuyển thành
+       `images/<oldId>-prev-<n>.jpg` và ghi vào `previousImages`.
+     - Chức vụ cũ được lưu vào **`career`** của thẻ: `{ until: <metAt thẻ mới>, companyId, deptPath, title, rank, image }`
+       → ③ hiện mục **"Quá trình công tác"** (vd: 2025-04 営業本部 第一営業部 課長 → 2026-11 営業本部 部長).
+     - `reportsTo` của thẻ cũ được đặt lại về tự suy ra (vị trí mới); thẻ mới bị xoá (transaction + outbox).
+     - Sơ đồ tổ chức tự cập nhật theo vị trí mới.
   1. **Gộp** → màn so sánh 2 cột: mặc định giữ **thẻ mới hơn** làm chính; với mỗi trường khác nhau chọn giá trị (mặc định: giá trị của thẻ chính, trường trống lấy từ thẻ kia); `tags` hợp nhất, `memo` nối hai đoạn; tuỳ chọn **giữ ảnh cũ** → ảnh mặt trước thẻ bị gộp chuyển thành `images/<keepId>-prev-<dropId>.jpg` và ghi vào `card.previousImages`. Thẻ còn lại bị xoá (qua `deleteCard`, cùng transaction + outbox). `reportsTo` của người khác trỏ tới thẻ bị xoá được trỏ sang thẻ chính.
   2. **Không phải trùng** → thêm id vào `notDuplicateOf` của **cả hai** thẻ.
   3. **Cùng người, giữ cả hai** (đổi chức danh / chuyển công ty) → thêm id vào `linkedCards` của cả hai; ③ hiện mục **"Lịch sử danh thiếp"** liệt kê các thẻ liên kết theo ngày chụp.
@@ -110,15 +121,17 @@ Không dùng số office/fax (dùng chung cả công ty). Bỏ qua cặp đã đ
 - ⑥ Sơ đồ tổ chức: không đổi (thẻ liên kết ở công ty cũ vẫn hiện ở công ty cũ).
 
 ### Dữ liệu (card)
-`notDuplicateOf: string[]`, `linkedCards: string[]`, `previousImages: string[]` (mặc định `[]`).
-Khi xung đột đồng bộ: 3 mảng này hợp nhất (union) như `tags`.
+`notDuplicateOf: string[]`, `linkedCards: string[]`, `previousImages: string[]`,
+`career: [{ until, companyId, deptPath, title, rank, image }]` (mặc định `[]`).
+Khi xung đột đồng bộ: các mảng này hợp nhất (union; `career` theo khoá `until+title+deptPath`) như `tags`.
 
 ## 4. Ngoài phạm vi
 Tra cứu thông tin cá nhân; tự sửa dữ liệu; lưu ảnh gốc; crop bằng Gemini; tự gộp trùng không hỏi.
 
 ## 5. Kiểm thử
 - Trùng: bảng ví dụ cho từng căn cứ (email khác hoa/thường, `+81 90-1234-5678` vs `09012345678`, tên có/không khoảng trắng,
-  tên tiếng Việt có/không dấu, kana, cùng tên khác công ty), loại trừ `notDuplicateOf`/`linkedCards`; `mergeCards` (chọn trường,
+  tên tiếng Việt có/không dấu, kana, cùng tên khác công ty), loại trừ `notDuplicateOf`/`linkedCards`; `overwriteCard` (giữ id cũ, trường trống không xoá giá trị cũ, ảnh mới thay +
+  ảnh cũ vào previousImages, career ghi chức vụ cũ, reportsTo reset, thẻ mới bị xoá + outbox, sơ đồ tổ chức đổi vị trí); `mergeCards` (chọn trường,
   tags/memo, ảnh cũ, xoá thẻ phụ + outbox, trỏ lại `reportsTo`), link/not-duplicate ghi đối xứng; merge đồng bộ union 3 mảng.
 - Unit: `orderCorners`, homography + `warpCard` (ảnh tổng hợp: tứ giác biết trước → kiểm tra điểm ảnh góc/tâm), snap tỉ lệ,
   từng check L1–L8 (bảng ví dụ đúng/sai), parse/sanitize kết quả AI (JSON trong text, mức không hợp lệ, nguồn), luồng repo
