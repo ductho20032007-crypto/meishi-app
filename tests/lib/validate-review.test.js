@@ -43,7 +43,13 @@ describe('phones', () => {
     expect(L4({ address: '東京都新宿区', phones: [P('TEL 03-1234-5678 FAX 03-1234-5679')] })[0].suggestion).toHaveLength(2)
     expect(L4({ address: '東京都新宿区', phones: [P('03-1234-5678 / 090-1111-2222')] })[0].suggestion)
       .toEqual([{ type: 'office', value: '03-1234-5678' }, { type: 'mobile', value: '090-1111-2222' }])
-    expect(L4({ address: '東京都新宿区', phones: [P('03-1234-5678/5679')] })[0].key).not.toBe('validate.L4.combined')
+    // m2: a short tail is the same number with other last digits
+    for (const v of ['03-1234-5678/5679', '03-1234-5678 / 5679']) {
+      expect(L4({ address: '東京都新宿区', phones: [P(v)] })[0], v).toMatchObject({
+        level: 'warn', key: 'validate.L4.combined', suggestion: [{ type: 'office', value: '03-1234-5678' }, { type: 'office', value: '03-1234-5679' }]
+      })
+    }
+    expect(L4({ address: '東京都新宿区', phones: [P('03-1234-5678 / 12')] })[0].key).not.toBe('validate.L4.digits')
   })
   it('I4: address beats a foreign phone on the card; a plausibly foreign number is judged by its own country', () => {
     const mixed = L4({ name: 'Nguyễn Văn An', address: '東京都千代田区1-1', phones: [P('03-1234-5678'), P('+84 912 345 678', 'mobile')] })
@@ -90,9 +96,11 @@ describe('names, title, address, email', () => {
   it('M5: comma allowed in Latin names', () => {
     expect(r({ nameLatin: 'YAMADA, Taro' }, 'L8')[0].level).toBe('ok')
   })
-  it('M5: Latin title containing a one-word dept is fine; otherwise the rest of the title is suggested', () => {
+  it('M5: Latin title containing a one-word dept is fine; m3: no suggestion when nothing follows the dept in a Latin title', () => {
     expect(r({ title: 'Sales Manager', rank: 5, deptPath: ['Sales'] }, 'L7').find(x => x.field === 'title').level).toBe('ok')
-    expect(r({ title: 'Senior Manager, Sales Dept.', deptPath: ['Sales Dept.'] }, 'L7').find(x => x.field === 'title').suggestion).toBe('Senior Manager')
+    expect(r({ title: 'Senior Manager, Sales Dept.', deptPath: ['Sales Dept.'] }, 'L7').find(x => x.field === 'title')).toMatchObject({ level: 'warn', suggestion: null })
+    expect(r({ title: 'Head of Sales Department', deptPath: ['Sales Department'] }, 'L7').find(x => x.field === 'title')).toMatchObject({ level: 'warn', suggestion: null })
+    expect(r({ title: 'Sales Department Manager', deptPath: ['Sales Department'] }, 'L7').find(x => x.field === 'title').suggestion).toBe('Department Manager')
   })
   it('M5: VN trailing postal code not after số / No. / house-number words', () => {
     expect(r({ address: 'Hà Nội, ngõ 12, số 34567' }, 'L6')).toEqual([])
@@ -100,6 +108,29 @@ describe('names, title, address, email', () => {
     expect(r({ address: 'Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội 11615' }, 'L6')[0].level).toBe('ok')
   })
   it('M5: internationalised (Unicode) domains are a warning at most', () => {
+    expect(r({ emails: ['info@例え.jp'] }, 'L1')[0]).toMatchObject({ level: 'warn', key: 'validate.L1.idn', suggestion: null })
+  })
+})
+
+describe('re-review regressions', () => {
+  const hcm = 'Quận 1, TP. Hồ Chí Minh'
+  it('R1: VN 08x mobiles are not old landlines; only a written 08 / +84 8 group is', () => {
+    expect(L4({ address: hcm, phones: [P('0838 123 456')] })[0]).toMatchObject({ key: 'validate.L4.typeMobile', suggestion: { type: 'mobile', value: '0838 123 456' } })
+    expect(L4({ address: hcm, phones: [P('083 812 3456', 'fax')] })[0]).toMatchObject({ key: 'validate.L4.typeMobile' })
+    expect(L4({ address: hcm, phones: [P('0838123456')] })[0].key).toBe('validate.L4.typeMobile')
+    expect(L4({ address: hcm, phones: [P('(08) 3823 4567')] })[0]).toMatchObject({ key: 'validate.L4.oldArea', suggestion: { type: 'office', value: '(028) 3823 4567' } })
+    expect(L4({ address: hcm, phones: [P('+84 8 3823 4567')] })[0]).toMatchObject({ key: 'validate.L4.oldArea', suggestion: { type: 'office', value: '+84 28 3823 4567' } })
+    expect(L4({ address: hcm, phones: [P('08 3823 4567', 'fax')] })[0]).toMatchObject({ key: 'validate.L4.oldArea', suggestion: { type: 'fax', value: '028 3823 4567' } })
+  })
+  it('m1: a combined "TEL/FAX" label is stripped (office), no chars error', () => {
+    for (const v of ['TEL/FAX 03-1234-5678', 'TEL・FAX：03-1234-5678', 'Tel & Fax: 03-1234-5678', '電話/FAX 03-1234-5678', 'TEL／FAX 03-1234-5678']) {
+      expect(L4({ address: '東京都新宿区', phones: [P(v)] })[0], v).toMatchObject({ level: 'ok', key: 'validate.L4.ok' })
+    }
+    expect(L4({ address: 'Hà Nội', phones: [P('ĐT/Fax: 024 3825 1234')] })[0]).toMatchObject({ level: 'ok' })
+    expect(L4({ address: '東京都新宿区', phones: [P('TEL/FAX 03-1234-5678', 'mobile')] })[0].key).toBe('validate.L4.typeNotMobile')
+  })
+  it('m4: a full-width dot in an IDN email is treated like an IDN (warn), with the normalised address suggested', () => {
+    expect(r({ emails: ['info@例え．jp'] }, 'L1')[0]).toMatchObject({ level: 'warn', key: 'validate.L1.idn', suggestion: 'info@例え.jp' })
     expect(r({ emails: ['info@例え.jp'] }, 'L1')[0]).toMatchObject({ level: 'warn', key: 'validate.L1.idn', suggestion: null })
   })
 })

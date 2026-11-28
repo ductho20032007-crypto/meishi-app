@@ -77,10 +77,13 @@ function checkEmails(card, site) {
     const value = str(raw).trim()
     if (!value) return
     const fixed = websiteFix(tldFix(charFix(value)), site)
-    if (!isEmail(value) && !isEmail(fixed) && IDN_RE.test(value)) {
+    const norm = charFix(value)
+    if (!isEmail(value) && !isEmail(fixed) && (IDN_RE.test(value) || IDN_RE.test(norm))) {
       // internationalised domain (例え.jp): legal but unusual on a business card -> a warning at most
-      valid.push([i, domainOf(value)])
-      out.push(res('L1', 'emails', 'warn', 'validate.L1.idn', { value }, null, i))
+      // (written with full-width dots / spaces -> the normalised address is suggested)
+      const sug = IDN_RE.test(value) ? null : norm
+      valid.push([i, domainOf(sug || value)])
+      out.push(res('L1', 'emails', 'warn', 'validate.L1.idn', { value }, sug, i))
       return
     }
     if (!isEmail(value)) {
@@ -116,8 +119,9 @@ function checkEmails(card, site) {
 // ---------------------------------------------------------------- phones
 // Labels printed before a number ("TEL:", "FAX", "携帯", "ĐT", "Hotline"…) and the phone type they imply.
 const LABEL_SRC = '(?:携帯電話|携帯|電話|直通|Telephone|TEL|Phone|FAX|Fax|Mobile|Mob|Hotline|ĐTDĐ|DĐ|ĐT|Điện thoại)'
-const PHONE_LABEL = new RegExp(`^${LABEL_SRC}\\.?\\s*[:.]?\\s*`, 'i')
-const labelType = l => (/fax/i.test(l) ? 'fax' : /携帯|mob|DĐ/i.test(l) ? 'mobile' : l ? 'office' : null)
+// a combined label ("TEL/FAX", "電話・FAX", "Tel & Fax", "ĐT/Fax") = one shared office line
+const PHONE_LABEL = new RegExp(`^${LABEL_SRC}(?:\\s*[/・&]\\s*${LABEL_SRC})?\\.?\\s*[:.]?\\s*`, 'i')
+const labelType = l => (/[/・&]/.test(l) ? 'office' : /fax/i.test(l) ? 'fax' : /携帯|mob|DĐ/i.test(l) ? 'mobile' : l ? 'office' : null)
 // annotations after a number: (代) (代表) (直通) (内線 123) (ext. 12), or a bare 内線 / ext / x / # extension
 const NOTE = /\s*\(\s*(?:代表?|直通|内線[^)]*|ext\.?[^)]*)\s*\)\s*$/i
 const EXT = /\s*(?:内線|ext\.?|x|#)\s*\d+\s*$/i
@@ -188,7 +192,7 @@ function shapeCountry(n) {
 }
 // judge a national number under one country:
 // { st: 'ok'|'prefix'|'digits'|'old', mobile, service?, len? }
-function judge(n, country, type, address) {
+function judge(n, country, type, group) {
   if (country === 'JP') {
     if (!/^0[1-9]/.test(n)) return { st: 'prefix' }
     const mobile = /^0[789]0/.test(n) && !n.startsWith('0800')     // 0800 = toll-free
@@ -196,8 +200,9 @@ function judge(n, country, type, address) {
     return n.length === len ? { st: 'ok', mobile } : { st: 'digits', mobile, len }
   }
   if (VN_SERVICE.test(n)) return { st: 'ok', mobile: false, service: true }
-  // pre-2017 landlines: Hà Nội 04 / HCMC 08 + 8 digits (08x is a mobile prefix today: only for HCMC office/fax)
-  if (/^04\d{8}$/.test(n) || (/^08\d{8}$/.test(n) && type !== 'mobile' && areaForAddress(address, 'VN')?.id === 'hcm')) return { st: 'old', mobile: false }
+  // pre-2017 landlines: Hà Nội 04 / HCMC 08 + 8 digits. 08x is a mobile prefix today, so 08 counts as the old
+  // HCMC code only when it is written as its own group ("(08) 3823 4567", "+84 8 3823 4567") on an office/fax line
+  if (/^04\d{8}$/.test(n) || (/^08\d{8}$/.test(n) && group === '08' && type !== 'mobile')) return { st: 'old', mobile: false }
   if (!/^0[235789]/.test(n)) return { st: 'prefix' }
   const mobile = !n.startsWith('02')
   const len = mobile ? 10 : 11
@@ -207,15 +212,32 @@ function judge(n, country, type, address) {
 const oldFix = (value, intl) => (intl ? value.replace(/(84\D*?)([48])/, (_, a, d) => `${a}2${d}`) : value.replace(/^(\D*)0([48])/, (_, a, d) => `${a}02${d}`))
 // "TEL 03-… / FAX 03-…" in one value -> the separate phones, or null
 const SPLIT = new RegExp(`\\s*[/|、]\\s*|\\s+(?=${LABEL_SRC}\\.?\\s*[:.]?\\s*[+0-9(])`, 'i')
+// the previous number with its last digits replaced by a short tail ("03-1234-5678 / 5679" -> "03-1234-5679")
+function withTail(prev, tail) {
+  if ((prev.match(/\d/g) || []).length <= tail.length) return null
+  const out = [...prev]
+  for (let i = out.length - 1, k = tail.length - 1; k >= 0; i--) if (/\d/.test(out[i])) out[i] = tail[k--]
+  return out.join('')
+}
 function splitCombined(p, value) {
-  const parts = nfkc(value).split(SPLIT).map(x => x.trim()).filter(Boolean)
+  const parts = [], copy = []   // copy[k] = index of the part a short tail was expanded from
+  for (const x of nfkc(value).split(SPLIT).map(y => y.trim()).filter(Boolean)) {
+    if (parts.length && /^\d{1,7}$/.test(x)) {
+      const e = withTail(parts.at(-1), x)
+      if (!e) return null
+      copy.push(copy.at(-1) ?? parts.length - 1); parts.push(e)
+    } else { copy.push(null); parts.push(x) }
+  }
   if (parts.length < 2) return null
   const ps = parts.map(parsePhone)
   if (!ps.every(x => !x.bad && x.intl !== 'other' && x.national && x.national.length >= 8)) return null
-  return ps.map((x, k) => ({
-    type: x.label || (judge(x.national, x.intl || shapeCountry(x.national) || 'JP', null).mobile ? 'mobile' : k === 0 ? (p.type || 'office') : 'office'),
+  const out = []
+  ps.forEach((x, k) => out.push({
+    type: copy[k] != null ? out[copy[k]].type
+      : x.label || (judge(x.national, x.intl || shapeCountry(x.national) || 'JP', null, x.group).mobile ? 'mobile' : k === 0 ? (p.type || 'office') : 'office'),
     value: x.clean
   }))
+  return out
 }
 
 function checkPhones(card) {
@@ -239,11 +261,11 @@ function checkPhones(card) {
     const n = ph.national
     let country = ph.intl || ctx || shapeCountry(n)
     if (!country) return
-    let r = judge(n, country, p.type, card.address)
+    let r = judge(n, country, p.type, ph.group)
     // a number that fails here but is valid in the country its shape implies is that country's number
     if ((r.st === 'prefix' || r.st === 'digits') && !ph.intl) {
       const alt = shapeCountry(n)
-      const r2 = alt && alt !== country ? judge(n, alt, p.type, card.address) : null
+      const r2 = alt && alt !== country ? judge(n, alt, p.type, ph.group) : null
       if (r2?.st === 'ok') { country = alt; r = r2 }
     }
     if (r.st === 'prefix') { out.push(res('L4', 'phones', 'error', 'validate.L4.prefix', { value, country }, null, i)); return }
@@ -349,7 +371,8 @@ function checkTitle(card) {
     if (c && isDictTitle(c)) core = c
   }
   if (!core) { const r = rest.replace(SEP, ''); core = r && !r.startsWith('長') ? r : null }
-  const suggestion = [before, core].filter(Boolean).join(' ') || null
+  // Latin title with nothing usable after the dept ("Head of Sales Department"): no suggestion
+  const suggestion = core ? [before, core].filter(Boolean).join(' ') : LATIN.test(t) ? null : before || null
   out.push(res('L7', 'title', 'warn', 'validate.L7.deptInTitle', { title, dept: seg }, suggestion))
   return out
 }
