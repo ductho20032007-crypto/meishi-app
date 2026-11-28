@@ -29,6 +29,8 @@ export const DEFAULT_MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemin
 export const THINKING_CONFIG = { thinkingLevel: 'low' }
 const MISSING = /not found|no longer available|not supported for generateContent/i
 const BUSY = /high demand|overloaded/i
+// 400 messages meaning "JSON mode cannot be combined with tools on this model"
+const JSON_MODE = /mime ?type|response_?schema|response_mime|json mode|controlled generation|structured output/i
 const sleepMs = ms => new Promise(r => setTimeout(r, ms))
 
 // Classify a Google API error. Kinds: auth, region, busy, quota, model, bad_request, other
@@ -64,6 +66,7 @@ export function createGemini({ key, model, fetch = globalThis.fetch.bind(globalT
   const base = 'https://generativelanguage.googleapis.com/v1beta'
   const models = Array.isArray(model) && model.length ? model : model ? [model] : DEFAULT_MODELS
   const noThinking = new Set()
+  const noJsonMode = new Set()
   async function call(url, init, userSignal) {
     if (userSignal?.aborted) throw new GeminiError('aborted', 0, 'aborted')
     let r
@@ -76,21 +79,42 @@ export function createGemini({ key, model, fetch = globalThis.fetch.bind(globalT
     if (r.ok) return r.json()
     throw classifyError(r.status, await r.json().catch(() => null), r.statusText)
   }
-  async function generate(m, images, signal) {
-    const gc = { responseMimeType: 'application/json', responseSchema: OCR_SCHEMA, temperature: 0 }
-    if (!noThinking.has(m)) gc.thinkingConfig = THINKING_CONFIG
-    const parts = [{ text: OCR_PROMPT }]
-    images.forEach((i, n) => parts.push({ text: `Image ${n + 1} = ${n === 0 ? 'front' : 'back'}` }, { inlineData: { mimeType: i.mimeType, data: i.data } }))
-    const body = { contents: [{ role: 'user', parts }], generationConfig: gc }
-    try { return await call(`${base}/models/${m}:generateContent`, { method: 'POST', body: JSON.stringify(body) }, signal) }
+  // One generateContent call on model m. body = request body (generationConfig may be absent).
+  // Per-model fallbacks on a 400: drop thinkingConfig; drop JSON mode (responseMimeType + responseSchema) when
+  // the model rejects it together with tools (the caller then parses JSON from text).
+  async function generate(m, body, { thinking, signal }) {
+    const gc = { ...(body.generationConfig || {}) }
+    if (thinking && !noThinking.has(m)) gc.thinkingConfig = THINKING_CONFIG
+    if (noJsonMode.has(m)) { delete gc.responseMimeType; delete gc.responseSchema }
+    const b = { ...body, generationConfig: gc }
+    try { return await call(`${base}/models/${m}:generateContent`, { method: 'POST', body: JSON.stringify(b) }, signal) }
     catch (e) {
-      if (gc.thinkingConfig && e.status === 400 && /thinking/i.test(e.message)) { noThinking.add(m); return generate(m, images, signal) }
+      if (e.status !== 400) throw e
+      if (gc.thinkingConfig && /thinking/i.test(e.message)) { noThinking.add(m); return generate(m, body, { thinking, signal }) }
+      if (gc.responseMimeType && b.tools && JSON_MODE.test(e.message)) { noJsonMode.add(m); return generate(m, body, { thinking, signal }) }
       throw e
     }
   }
-  async function withRetry(m, images, signal) {
-    try { return await generate(m, images, signal) }
-    catch (e) { if (e.kind !== 'busy') throw e; await sleep(retryDelay); return generate(m, images, signal) }
+  async function withRetry(m, body, opts) {
+    try { return await generate(m, body, opts) }
+    catch (e) { if (e.kind !== 'busy') throw e; await sleep(retryDelay); return generate(m, body, opts) }
+  }
+  // Shared plumbing (OCR + AI validation): model fallback list, one retry on busy, timeout, abort.
+  // parse(json, model) throws GeminiError('bad_response') for an unusable answer (-> next model).
+  // Resolves { value, model }.
+  async function callGemini({ body, parse, thinking = false, signal }) {
+    let busy = null, quota = null, last = null
+    for (const m of models) {
+      try { return { value: parse(await withRetry(m, body, { thinking, signal }), m), model: m } }
+      catch (e) {
+        if (e.kind === 'busy' || e.kind === 'timeout') busy = e // timeout: next model, never retried on the same one
+        else if (e.kind === 'quota') quota = e // quotas are per model: try the next one
+        else if (e.kind !== 'model' && e.kind !== 'bad_response') throw e
+        last = e
+      }
+    }
+    if (busy) throw busy.kind === 'busy' ? busy : new GeminiError('busy', 0, busy.message)
+    throw quota || last
   }
   function parse(j) {
     const c = j?.candidates?.[0]
@@ -102,20 +126,14 @@ export function createGemini({ key, model, fetch = globalThis.fetch.bind(globalT
     return out
   }
   return {
+    models,
+    callGemini,
     ping: () => call(`${base}/models?pageSize=1`, { method: 'GET' }),
     async extract(images, { signal } = {}) {
-      let busy = null, quota = null, last = null
-      for (const m of models) {
-        try { return parse(await withRetry(m, images, signal)) }
-        catch (e) {
-          if (e.kind === 'busy' || e.kind === 'timeout') busy = e // timeout: next model, never retried on the same one
-          else if (e.kind === 'quota') quota = e // quotas are per model: try the next one
-          else if (e.kind !== 'model' && e.kind !== 'bad_response') throw e
-          last = e
-        }
-      }
-      if (busy) throw busy.kind === 'busy' ? busy : new GeminiError('busy', 0, busy.message)
-      throw quota || last
+      const parts = [{ text: OCR_PROMPT }]
+      images.forEach((i, n) => parts.push({ text: `Image ${n + 1} = ${n === 0 ? 'front' : 'back'}` }, { inlineData: { mimeType: i.mimeType, data: i.data } }))
+      const body = { contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', responseSchema: OCR_SCHEMA, temperature: 0 } }
+      return (await callGemini({ body, parse, thinking: true, signal })).value
     }
   }
 }

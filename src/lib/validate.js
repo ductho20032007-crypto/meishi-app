@@ -219,7 +219,8 @@ function withTail(prev, tail) {
   for (let i = out.length - 1, k = tail.length - 1; k >= 0; i--) if (/\d/.test(out[i])) out[i] = tail[k--]
   return out.join('')
 }
-function splitCombined(p, value) {
+// ctx = the card's country (cardCountry), used before the JP fallback
+function splitCombined(p, value, ctx) {
   const parts = [], copy = []   // copy[k] = index of the part a short tail was expanded from
   for (const x of nfkc(value).split(SPLIT).map(y => y.trim()).filter(Boolean)) {
     if (parts.length && /^\d{1,7}$/.test(x)) {
@@ -234,7 +235,7 @@ function splitCombined(p, value) {
   const out = []
   ps.forEach((x, k) => out.push({
     type: copy[k] != null ? out[copy[k]].type
-      : x.label || (judge(x.national, x.intl || shapeCountry(x.national) || 'JP', null, x.group).mobile ? 'mobile' : k === 0 ? (p.type || 'office') : 'office'),
+      : x.label || (judge(x.national, x.intl || ctx || shapeCountry(x.national) || 'JP', null, x.group).mobile ? 'mobile' : k === 0 ? (p.type || 'office') : 'office'),
     value: x.clean
   }))
   return out
@@ -249,7 +250,7 @@ function checkPhones(card) {
     const value = str(p?.value).trim()
     const ph = parsed[i]
     if (!value) return
-    const parts = splitCombined(p, value)
+    const parts = splitCombined(p, value, ctx)
     if (parts) { out.push(res('L4', 'phones', 'warn', 'validate.L4.combined', { value, count: parts.length }, parts, i)); return }
     if (ph.bad) {
       out.push(ph.fixed

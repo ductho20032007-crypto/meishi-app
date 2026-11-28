@@ -134,3 +134,14 @@ describe('re-review regressions', () => {
     expect(r({ emails: ['info@例え.jp'] }, 'L1')[0]).toMatchObject({ level: 'warn', key: 'validate.L1.idn', suggestion: null })
   })
 })
+
+describe('Task 5 follow-up', () => {
+  it('splitCombined judges the parts with the card country before falling back to JP', () => {
+    const x = L4({ address: 'Tòa nhà ABC, Quận Cầu Giấy, Hà Nội', phones: [P('0912 345 678 / 0987 654 321', 'mobile')] })
+    expect(x[0]).toMatchObject({
+      key: 'validate.L4.combined', suggestion: [{ type: 'mobile', value: '0912 345 678' }, { type: 'mobile', value: '0987 654 321' }]
+    })
+    // a JP card keeps the JP reading (091… is not a JP mobile)
+    expect(L4({ address: '東京都新宿区', phones: [P('03-1234-5678 / 090-1111-2222')] })[0].suggestion[1].type).toBe('mobile')
+  })
+})

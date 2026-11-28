@@ -375,7 +375,14 @@
       "L5": "Mã vùng và địa chỉ",
       "L6": "Mã bưu chính",
       "L7": "Chức danh và cấp bậc",
-      "L8": "Cách viết tên"
+      "L8": "Cách viết tên",
+      "A1": "Công ty",
+      "A2": "Website chính thức",
+      "A3": "Domain email",
+      "A4": "Địa chỉ",
+      "A5": "Số văn phòng / fax",
+      "A6": "Phòng ban",
+      "A7": "Nghi đọc nhầm"
     },
     "L1": {
       "ok": "{value} hợp lệ.",
@@ -428,6 +435,29 @@
       "latinInvalid": "{value} chỉ nên gồm chữ Latin.",
       "nameOk": "Tên hợp lệ.",
       "nameChars": "Tên {value} chứa chữ số hoặc ký hiệu."
+    },
+    "ai": {
+      "title": "Kiểm tra AI (Google Search)",
+      "pending": "Đang kiểm tra bằng AI…",
+      "queued": "Đang chờ kiểm tra AI — sẽ chạy sau khi đọc danh thiếp.",
+      "retry": "Kiểm tra AI sẽ thử lại sau ({reason}).",
+      "stale": "Thông tin công ty đã được sửa sau lần kiểm tra AI — bấm Kiểm tra lại để có kết quả mới.",
+      "done": "AI đã kiểm tra {at}",
+      "noData": "Không có thông tin công ty để kiểm tra.",
+      "checkAgain": "Kiểm tra lại",
+      "sources": "Nguồn",
+      "error": {
+        "busy": "Gemini đang quá tải",
+        "quota": "Đã hết hạn mức Gemini",
+        "network": "Không có kết nối",
+        "timeout": "Hết thời gian chờ",
+        "auth": "Khoá Gemini không hợp lệ hoặc đã hết hạn",
+        "region": "Không khả dụng tại khu vực này",
+        "bad_request": "Yêu cầu bị từ chối",
+        "bad_response": "Không đọc được câu trả lời của AI",
+        "model": "Không có model Gemini khả dụng",
+        "other": "Kiểm tra AI thất bại"
+      }
     }
   }
 }

@@ -375,7 +375,14 @@
       "L5": "Area code vs address",
       "L6": "Postal code",
       "L7": "Title and rank",
-      "L8": "Name spelling"
+      "L8": "Name spelling",
+      "A1": "Company",
+      "A2": "Official website",
+      "A3": "Email domain",
+      "A4": "Address",
+      "A5": "Office / fax number",
+      "A6": "Department",
+      "A7": "Possible misread"
     },
     "L1": {
       "ok": "{value} looks valid.",
@@ -428,6 +435,29 @@
       "latinInvalid": "{value} should contain Latin letters only.",
       "nameOk": "Name looks valid.",
       "nameChars": "Name {value} contains digits or symbols."
+    },
+    "ai": {
+      "title": "AI check (Google Search)",
+      "pending": "AI check in progress…",
+      "queued": "AI check waiting — it will run after card reading.",
+      "retry": "AI check will be retried later ({reason}).",
+      "stale": "Company details were edited after the AI check — check again for up-to-date results.",
+      "done": "AI checked {at}",
+      "noData": "No company information to check.",
+      "checkAgain": "Check again",
+      "sources": "Sources",
+      "error": {
+        "busy": "Gemini is busy",
+        "quota": "Gemini quota used up",
+        "network": "No connection",
+        "timeout": "Timed out",
+        "auth": "Gemini key invalid or expired",
+        "region": "Not available in this region",
+        "bad_request": "Request rejected",
+        "bad_response": "The AI answer could not be read",
+        "model": "No Gemini model available",
+        "other": "AI check failed"
+      }
     }
   }
 }

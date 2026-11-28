@@ -7,20 +7,26 @@ import { newCardId, newCompanyId, newPlaceholderId } from '../lib/ids.js'
 import { blobToB64 } from '../lib/b64.js'
 import { rankFor } from '../lib/rank.js'
 import { withDeptAlias } from '../lib/orgView.js'
-import { withValidation } from '../lib/validationState.js'
+import { withValidation, aiProjection } from '../lib/validationState.js'
+import { hasAiData } from './validateAi.js'
 
 const imgPath = (id, side) => `images/${id}-${side}.jpg`
 const cardPath = id => `cards/${id}.json`
 const companyPath = id => `companies/${id}.json`
 // reported to the UI (banner) and pause the queue; everything else (busy/quota/network/timeout/no_image/...) is retried by processPending
 const FATAL = new Set(['auth', 'region', 'bad_request'])
+// AI validation errors that leave validation.ai pending (retried by processPending); other non-fatal kinds -> status 'error'
+const AI_RETRY = new Set(['busy', 'quota', 'network', 'timeout'])
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
-export function createRepo({ db, sync, gemini, now = () => new Date().toISOString(), autoOcr = true }) {
+// validateAi(card, { signal }) -> { model, results, sources } (services/validateAi.js validateCardAi, bound to a locale).
+// Without it no AI validation is queued or written.
+export function createRepo({ db, sync, gemini, validateAi: validator = null, now = () => new Date().toISOString(), autoOcr = true }) {
   const push = () => { try { Promise.resolve(sync.push()).catch(() => {}) } catch { /* ignore */ } }
   const tx = fn => db.transaction('rw', db.cards, db.companies, db.images, db.outbox, db.conflicts, fn)
 
-  // ---- OCR state (observable) ----
-  let state = { runningId: null, queued: [], error: null }
+  // ---- OCR / AI-validation state (observable) ----
+  let state = { runningId: null, queued: [], error: null, aiRunningId: null, aiQueued: [] }
   const subs = new Set()
   const setState = patch => { state = { ...state, ...patch }; subs.forEach(fn => { try { fn(state) } catch { /* ignore */ } }) }
   const ocrState = {
@@ -28,22 +34,50 @@ export function createRepo({ db, sync, gemini, now = () => new Date().toISOStrin
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn) }
   }
 
-  // ---- serial OCR queue (one card at a time to save free-tier quota) ----
-  let chain = Promise.resolve()
+  // ---- serial job queue (one Gemini call at a time to save free-tier quota) ----
+  // OCR jobs run before queued AI-validation jobs. Jobs are deduplicated per kind + card.
   let disposed = false
-  let paused = false              // set by a fatal error (auth/region/bad_request) until clearOcrError()
-  const jobs = new Map()          // id -> promise (queued or running)
-  const controllers = new Map()   // id -> AbortController (running)
-  const idle = () => chain
+  let paused = false              // set by a fatal error (auth/region/bad_request) until clearOcrError(); shared by OCR and AI
+  const queue = []                // { key, run, resolve, reject }
+  const jobs = new Map()          // 'ocr:id' | 'ai:id' -> promise (queued or running)
+  const controllers = new Map()   // id -> AbortController (running job of that card)
+  let working = null
+  function kick() {
+    if (working) return
+    working = (async () => {
+      await null
+      while (queue.length) {
+        const j = queue.shift()
+        try { j.resolve(await j.run()) } catch (e) { j.reject(e) }
+      }
+    })().finally(() => { working = null; if (queue.length) kick() })
+  }
+  function schedule(kind, id, run) {
+    const key = `${kind}:${id}`
+    if (jobs.has(key)) return jobs.get(key)
+    let entry
+    const p = new Promise((resolve, reject) => { entry = { key, run, resolve, reject } })
+    const firstAi = kind === 'ocr' ? queue.findIndex(j => j.key.startsWith('ai:')) : -1
+    if (firstAi >= 0) queue.splice(firstAi, 0, entry); else queue.push(entry)
+    const tracked = p.finally(() => { if (jobs.get(key) === tracked) jobs.delete(key) })
+    jobs.set(key, tracked)
+    kick()
+    return tracked
+  }
+  // resolves when the queue is empty (including jobs queued meanwhile, e.g. AI after OCR)
+  const idle = async () => { while (working) await working }
 
   function runOcr(id) {
     if (disposed) return Promise.resolve()
-    if (jobs.has(id)) return jobs.get(id)
+    if (jobs.has(`ocr:${id}`)) return jobs.get(`ocr:${id}`)
     setState({ queued: [...state.queued, id] })
-    const p = chain.then(() => doOcr(id)).finally(() => jobs.delete(id))
-    jobs.set(id, p)
-    chain = p.catch(() => {})
-    return p
+    return schedule('ocr', id, () => doOcr(id))
+  }
+  function runAi(id) {
+    if (disposed || !validator) return Promise.resolve()
+    if (jobs.has(`ai:${id}`)) return jobs.get(`ai:${id}`)
+    setState({ aiQueued: [...state.aiQueued, id] })
+    return schedule('ai', id, () => doAi(id))
   }
 
   async function loadImages(id, card) {
@@ -81,11 +115,13 @@ export function createRepo({ db, sync, gemini, now = () => new Date().toISOStrin
         // a company the user picked meanwhile wins
         const co = c2.companyId !== cur.companyId ? (c2.companyId || companyId) : companyId
         const t = now()
-        await db.cards.put(withValidation(c2, { ...mergeOcr(c2, ocr), companyId: co || null, updatedAt: t }, t))
+        const n = withValidation(c2, { ...mergeOcr(c2, ocr), companyId: co || null, updatedAt: t }, t)
+        if (validator) n.validation = { ...n.validation, ai: pendingAi(n.validation.ai, t) }
+        await db.cards.put(n)
         await sync.enqueue(cardPath(id))
         return true
       })
-      if (saved) { if (state.error) setState({ error: null }); push() }
+      if (saved) { if (state.error) setState({ error: null }); push(); runAi(id).catch(() => {}) }
     } catch (e) {
       if (ctl.signal.aborted) return
       const kind = e?.kind || 'unknown'
@@ -106,12 +142,81 @@ export function createRepo({ db, sync, gemini, now = () => new Date().toISOStrin
     }
   }
 
-  // Queue every pending card (retries busy/quota/network/timeout/no_image). Resolves with the fatal errors, if any.
+  // ---- AI validation (A1-A7) ----
+  // validation.ai = { at, model, status: 'pending'|'done'|'error', error, stale, results, sources }.
+  // Pending keeps the previous results (shown while re-checking).
+  const pendingAi = (prev, t) => ({
+    model: null, stale: false, results: [], sources: [], ...(prev && typeof prev === 'object' ? prev : {}), at: t, status: 'pending', error: null
+  })
+  // write validation.ai of a card atomically against a fresh read; fn(card, t) -> new ai, or null to skip. Resolves written?
+  function writeAi(id, fn) {
+    return tx(async () => {
+      const c = await db.cards.get(id)
+      if (!c) return false
+      const t = now()
+      const nextAi = fn(c, t)
+      if (!nextAi) return false
+      await db.cards.put(withValidation(c, { ...c, validation: { ...(c.validation || {}), ai: nextAi }, updatedAt: t }, t))
+      await sync.enqueue(cardPath(id))
+      return true
+    })
+  }
+  const stillPending = c => c.status === 'done' && c.validation?.ai?.status === 'pending'
+
+  async function doAi(id) {
+    setState({ aiQueued: state.aiQueued.filter(x => x !== id) })
+    if (disposed || paused) return
+    const card = await db.cards.get(id)
+    if (disposed || !card || !stillPending(card)) return
+    const ctl = new AbortController()
+    controllers.set(id, ctl)
+    setState({ aiRunningId: id })
+    const sent = aiProjection(card)
+    try {
+      const r = hasAiData(card) ? await validator(card, { signal: ctl.signal }) : { model: null, results: [], sources: [] }
+      if (ctl.signal.aborted) return
+      const saved = await writeAi(id, (c, t) => (ctl.signal.aborted || !stillPending(c) ? null : {
+        at: t, model: r.model ?? null, status: 'done', error: null,
+        stale: !sameJson(aiProjection(c), sent), // the user changed company-level fields meanwhile
+        results: r.results || [], sources: r.sources || []
+      }))
+      if (saved) { if (state.error) setState({ error: null }); push() }
+    } catch (e) {
+      if (ctl.signal.aborted) return
+      const kind = e?.kind || 'unknown'
+      const status = FATAL.has(kind) || AI_RETRY.has(kind) ? 'pending' : 'error'
+      try {
+        const wrote = await writeAi(id, (c, t) => (!stillPending(c) || c.validation.ai.error === kind ? null : { ...c.validation.ai, at: t, status, error: kind }))
+        if (wrote) push()
+      } catch { /* best effort: stays pending */ }
+      if (FATAL.has(kind)) { paused = true; setState({ error: kind }); throw e }
+    } finally {
+      controllers.delete(id)
+      setState({ aiRunningId: null })
+    }
+  }
+
+  // "Check again": re-run the AI validation of an OCR'd card (even when not stale). Old results stay until the new ones.
+  async function validateAi(id) {
+    if (disposed || !validator) return
+    clearOcrError()
+    const ok = await writeAi(id, (c, t) => (c.status !== 'done' ? null : pendingAi(c.validation?.ai, t)))
+    if (!ok) return
+    push()
+    return runAi(id)
+  }
+
+  // Queue every pending card (retries busy/quota/network/timeout/no_image), then every pending AI validation.
+  // Resolves with the fatal errors, if any.
   async function processPending() {
     if (disposed || paused) return []
     const pending = await db.cards.where('status').equals('pending').toArray()
+    const aiPending = validator ? (await db.cards.where('status').equals('done').toArray()).filter(stillPending) : []
     const errors = []
-    await Promise.all(pending.map(c => runOcr(c.id).catch(e => { errors.push(e) })))
+    await Promise.all([
+      ...pending.map(c => runOcr(c.id).catch(e => { errors.push(e) })),
+      ...aiPending.map(c => runAi(c.id).catch(e => { errors.push(e) }))
+    ])
     return errors
   }
 
@@ -146,7 +251,8 @@ export function createRepo({ db, sync, gemini, now = () => new Date().toISOStrin
   function dispose() {
     disposed = true
     controllers.forEach(c => c.abort())
-    setState({ queued: [], runningId: null })
+    queue.splice(0).forEach(j => j.resolve())
+    setState({ queued: [], runningId: null, aiQueued: [], aiRunningId: null })
     subs.clear()
   }
 
@@ -282,7 +388,7 @@ export function createRepo({ db, sync, gemini, now = () => new Date().toISOStrin
   })
 
   return {
-    ocrState, idle, dispose, clearOcrError, createCard, runOcr, reread, processPending, createCompany, updateCard, deleteCard, assignCompany,
+    ocrState, idle, dispose, clearOcrError, createCard, runOcr, reread, processPending, validateAi, createCompany, updateCard, deleteCard, assignCompany,
     addPlaceholder, updatePlaceholder, removePlaceholder, setDeptAlias, renameCompany
   }
 }

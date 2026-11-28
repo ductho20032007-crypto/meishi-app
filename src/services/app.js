@@ -5,6 +5,8 @@ import { createGitHub } from './github.js'
 import { createGemini } from './gemini.js'
 import { createSync } from './sync.js'
 import { createRepo } from './repo.js'
+import { validateCardAi } from './validateAi.js'
+import { i18n } from '../i18n/index.js'
 
 let app = null
 export function getApp() {
@@ -14,7 +16,9 @@ export function getApp() {
     const gh = createGitHub({ token: cfg.gh, repo: cfg.repo })
     const gemini = createGemini({ key: cfg.gk, model: cfg.model })
     const sync = createSync({ db, gh })
-    app = { db, gh, gemini, sync, repo: createRepo({ db, sync, gemini }) }
+    // AI validation messages are written in the UI language current when the check runs
+    const validateAi = (card, { signal } = {}) => validateCardAi(gemini, card, { locale: i18n.global.locale.value, signal })
+    app = { db, gh, gemini, sync, repo: createRepo({ db, sync, gemini, validateAi }) }
   }
   return app
 }

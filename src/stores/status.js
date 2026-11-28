@@ -13,7 +13,7 @@ export const status = reactive({
   outboxCount: 0,
   conflictCount: 0,
   pendingCount: 0,           // cards waiting for OCR
-  ocr: { runningId: null, queued: [], error: null }
+  ocr: { runningId: null, queued: [], error: null, aiRunningId: null, aiQueued: [] }  // repo.ocrState (OCR + AI validation queue)
 })
 
 const SYNC_KINDS = new Set(['auth', 'repomissing', 'ratelimit', 'server', 'network'])
@@ -35,7 +35,7 @@ function bindApp() {
 }
 function unbind() {
   unbindOcr?.(); unbindOcr = null; boundRepo = null
-  status.ocr = { runningId: null, queued: [], error: null }
+  status.ocr = { runningId: null, queued: [], error: null, aiRunningId: null, aiQueued: [] }
 }
 
 // Starts the live counters once (outbox, conflicts, pending OCR, last sync time).
