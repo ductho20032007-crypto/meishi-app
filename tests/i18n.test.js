@@ -47,3 +47,11 @@ it('maps error kinds to existing keys', () => {
   expect(errorKey('weird')).toBe('errors.other')
   expect(errorKey(undefined)).toBe('errors.other')
 })
+
+it('dup.reason.* resolves for every findDuplicates reason (keys contain "+")', () => {
+  const t = i18n.global.t
+  i18n.global.locale.value = 'en'
+  for (const r of ['email', 'mobile', 'name+company', 'kana+company', 'latin+company', 'name']) expect(t(`dup.reason.${r}`)).toBe(en.dup.reason[r])
+  for (const l of ['certain', 'likely', 'possible']) expect(t(`dup.level.${l}`)).toBe(en.dup.level[l])
+  expect(errorKey('image_unavailable')).toBe('errors.image_unavailable')
+})

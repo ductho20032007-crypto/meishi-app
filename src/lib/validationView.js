@@ -147,6 +147,15 @@ function aiWebsite(s) {
   const url = scheme ? s : `https://${s}`
   return websiteDomain(url) && oneLine(url, 300) ? url : null
 }
+// "the same site": host (www kept: another host) + port + path + query, ignoring scheme, case of the host and a
+// trailing slash. An AI suggestion equal to the current site offers no Apply.
+function siteKey(url) {
+  const s = String(url ?? '').normalize('NFKC').trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+  const m = s.match(/^([^/?#]*)([^#]*)/)
+  if (!m || !m[1]) return ''
+  return `${m[1].toLowerCase()}${m[2].replace(/\/+(?=$|\?)/, '')}`
+}
+const sameSite = (a, b) => !!siteKey(a) && siteKey(a) === siteKey(b)
 function aiPhone(s) {
   const ph = parsePhone(s)
   return !ph.bad && /^\d{6,}$/.test(ph.national || '') && /^[0-9+\-\s().]+$/.test(ph.clean) ? ph.clean : null
@@ -158,7 +167,7 @@ function applyAi(card, e) {
   if (!target || !s || card.validation?.ai?.stale) return null   // stale: the result may be about old values
   if (['companyRaw', 'website', 'address'].includes(target)) {
     const v = target === 'website' ? aiWebsite(s) : oneLine(s, 300)
-    if (!v || !changed(str(card[target]), v)) return null
+    if (!v || !changed(str(card[target]), v) || (target === 'website' && sameSite(card.website, v))) return null
     return { patch: { [target]: v }, changes: [{ field: target, from: str(card[target]), to: v }] }
   }
   if (!e.value) return null

@@ -50,7 +50,8 @@
     "other": "Unknown error",
     "no_image": "Image not available yet",
     "bad_response": "Gemini couldn't read this card",
-    "unsupported_image": "Unsupported image format"
+    "unsupported_image": "Unsupported image format",
+    "image_unavailable": "Card image not available (offline?) — nothing was changed"
   },
   "setup": {
     "title": "Setting up",
@@ -503,5 +504,56 @@
     "textOnlyStale": "Suggestion only (data changed since the check).",
     "widthOnly": "full-width → half-width",
     "companyRecordNote": "This changes the company name as printed on the card. The name shown at the top comes from the company record (edit it in Companies)."
+  },
+  "dup": {
+    "title": "May be the same person",
+    "none": "No duplicates found",
+    "chip": "Possible duplicates ({n})",
+    "badge": "Possible duplicate",
+    "level": {
+      "certain": "Same person",
+      "likely": "Probably the same person",
+      "possible": "Maybe the same person"
+    },
+    "reason": {
+      "email": "Same email",
+      "mobile": "Same mobile number",
+      "name+company": "Same name, same company",
+      "kana+company": "Same reading (kana), same company",
+      "latin+company": "Same romanized name, same company",
+      "name": "Same name, other company"
+    },
+    "action": {
+      "overwrite": "Overwrite",
+      "overwriteHint": "Keep the older card and update it with the new card (job change / promotion). The old position is kept in the career history.",
+      "merge": "Merge",
+      "mergeHint": "Compare both cards and choose the value of each field. One card remains.",
+      "notDuplicate": "Not a duplicate",
+      "notDuplicateHint": "Different people: stop suggesting this pair.",
+      "link": "Same person, keep both",
+      "linkHint": "Keep both cards and show them as this person's card history.",
+      "keepOldImage": "Keep the old card image",
+      "confirmOverwrite": "Overwrite the old card with the new one?",
+      "changes": "{field}: {from} → {to}",
+      "done": "Done",
+      "failed": "Could not complete — nothing was changed"
+    },
+    "career": {
+      "title": "Career",
+      "until": "until {date}"
+    },
+    "linked": {
+      "title": "Card history"
+    },
+    "previousImages": {
+      "title": "Previous card images"
+    },
+    "merge": {
+      "title": "Merge cards",
+      "keep": "Keep",
+      "drop": "Other card",
+      "main": "Main card",
+      "apply": "Merge"
+    }
   }
 }

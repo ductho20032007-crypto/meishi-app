@@ -50,7 +50,8 @@
     "other": "不明なエラー",
     "no_image": "画像がまだありません",
     "bad_response": "Gemini がこの名刺を読み取れませんでした",
-    "unsupported_image": "対応していない画像形式です"
+    "unsupported_image": "対応していない画像形式です",
+    "image_unavailable": "名刺画像を取得できません（オフライン？）— 変更はありません"
   },
   "setup": {
     "title": "セットアップ中",
@@ -503,5 +504,56 @@
     "textOnlyStale": "参考のみ（チェック後にデータが変更されました）。",
     "widthOnly": "全角 → 半角",
     "companyRecordNote": "名刺に印刷された会社名を変更します。上部に表示される会社名は会社データのものです（「会社」画面で編集できます）。"
+  },
+  "dup": {
+    "title": "同じ人の可能性があります",
+    "none": "重複は見つかりません",
+    "chip": "重複の可能性 ({n})",
+    "badge": "重複の可能性",
+    "level": {
+      "certain": "同じ人",
+      "likely": "おそらく同じ人",
+      "possible": "同じ人かもしれません"
+    },
+    "reason": {
+      "email": "メールアドレスが同じ",
+      "mobile": "携帯番号が同じ",
+      "name+company": "氏名・会社が同じ",
+      "kana+company": "フリガナ・会社が同じ",
+      "latin+company": "ローマ字氏名・会社が同じ",
+      "name": "氏名が同じ（会社は別）"
+    },
+    "action": {
+      "overwrite": "上書き",
+      "overwriteHint": "古い名刺を残し、新しい名刺の内容で更新します（異動・昇進）。以前の役職は経歴に残ります。",
+      "merge": "統合",
+      "mergeHint": "2枚を比較し、項目ごとに値を選びます。1枚だけ残ります。",
+      "notDuplicate": "重複ではない",
+      "notDuplicateHint": "別人です。この組み合わせは今後表示しません。",
+      "link": "同じ人として両方残す",
+      "linkHint": "両方の名刺を残し、この人の名刺履歴として表示します。",
+      "keepOldImage": "古い名刺画像を残す",
+      "confirmOverwrite": "古い名刺を新しい名刺で上書きしますか？",
+      "changes": "{field}: {from} → {to}",
+      "done": "完了しました",
+      "failed": "完了できませんでした（変更はありません）"
+    },
+    "career": {
+      "title": "経歴",
+      "until": "{date} まで"
+    },
+    "linked": {
+      "title": "名刺履歴"
+    },
+    "previousImages": {
+      "title": "以前の名刺画像"
+    },
+    "merge": {
+      "title": "名刺の統合",
+      "keep": "残す",
+      "drop": "もう一方",
+      "main": "メインの名刺",
+      "apply": "統合する"
+    }
   }
 }

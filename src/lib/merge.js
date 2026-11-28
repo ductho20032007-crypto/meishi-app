@@ -25,6 +25,21 @@ const OCR_STATE = ['status', 'ocrBy', 'ocrError', 'ocrSnapshot', 'rereadFrom']
 const NON_EMPTY = ['thumb', 'hasBack']
 export const INTERNAL_FIELDS = [...OCR_STATE, ...NON_EMPTY, 'createdAt', 'updatedAt', 'validation']
 const filled = v => v != null && v !== '' && v !== false
+// v1.1 duplicate bookkeeping: arrays only ever grow in the app (no unlink), so a sync merge is a plain union
+// (never drops an entry one side still has: previousImages lists image files that must not be orphaned).
+export const UNION_FIELDS = ['notDuplicateOf', 'linkedCards', 'previousImages']
+const careerKey = e => `${e?.until ?? ''}|${e?.title ?? ''}|${Array.isArray(e?.deptPath) ? e.deptPath.join('/') : ''}`
+export function unionList(...lists) {
+  const out = []
+  for (const l of lists) for (const x of Array.isArray(l) ? l : []) if (!out.some(y => eq(x, y))) out.push(x)
+  return out
+}
+// career entries: one per until|title|deptPath (first side wins), sorted by until
+export function unionCareer(...lists) {
+  const m = new Map()
+  for (const l of lists) for (const e of Array.isArray(l) ? l : []) if (e && typeof e === 'object' && !m.has(careerKey(e))) m.set(careerKey(e), e)
+  return [...m.values()].sort((a, b) => String(a.until ?? '').localeCompare(String(b.until ?? '')))
+}
 // merge3 + rules: OCR state comes from a remote that finished reading (else stays local); thumb / hasBack prefer
 // a non-empty value (local first); createdAt keeps the local value; validation: recomputed for the merged record (see reconcileValidation). `conflicts` then lists user fields only.
 export function mergeRecords(base, local, remote) {
@@ -41,8 +56,12 @@ export function mergeRecords(base, local, remote) {
   if (ocrFromRemote && conflicts.some(k => OCR_STATE.includes(k))) {
     for (const k of OCR_STATE) { if (remote && k in remote) merged[k] = remote[k]; else delete merged[k] }
   }
+  for (const k of [...UNION_FIELDS, 'career']) {
+    if (!(k in (local || {})) && !(k in (remote || {}))) continue
+    merged[k] = k === 'career' ? unionCareer(local?.[k], remote?.[k]) : unionList(local?.[k], remote?.[k])
+  }
   // conflicting fields hold the local value here (what "keep mine" stores); sync recomputes for "keep cloud"
   const v = reconcileValidation(local, remote, merged)
   if (v !== undefined) merged.validation = v
-  return { merged, conflicts: conflicts.filter(k => !INTERNAL_FIELDS.includes(k)) }
+  return { merged, conflicts: conflicts.filter(k => !INTERNAL_FIELDS.includes(k) && !UNION_FIELDS.includes(k) && k !== 'career') }
 }

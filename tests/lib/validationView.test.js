@@ -221,3 +221,20 @@ describe('buildApply — AI safety (review I2/I3)', () => {
     expect(widthOnly({ from: 'taro@abc.jp', to: 'taro@abd.jp' })).toBe(false)
   })
 })
+
+describe('buildApply — AI website equal to the current site (Task 7 follow-up)', () => {
+  const ai = o => ({ src: 'ai', ...A(o) })
+  it('same host and path, ignoring scheme / trailing slash / case -> no Apply', () => {
+    const c = { ...CARD, website: 'https://abc.example.jp/' }
+    for (const s of ['http://abc.example.jp', 'abc.example.jp/', 'HTTPS://ABC.example.jp', 'https://abc.example.jp']) {
+      expect(buildApply(c, ai({ field: 'website', suggestion: s })), s).toBe(null)
+    }
+    const p = { ...CARD, website: 'abc.example.jp/en/' }
+    expect(buildApply(p, ai({ field: 'website', suggestion: 'https://abc.example.jp/en' }))).toBe(null)
+  })
+  it('another path, host (www) or domain still offers Apply', () => {
+    expect(buildApply(CARD, ai({ field: 'website', suggestion: 'https://abc.example.jp/en' }))).not.toBe(null)
+    expect(buildApply(CARD, ai({ field: 'website', suggestion: 'https://www.abc.example.jp' }))).not.toBe(null)
+    expect(buildApply(CARD, ai({ field: 'website', suggestion: 'https://abc.example.com' }))).not.toBe(null)
+  })
+})

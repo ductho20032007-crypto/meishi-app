@@ -10,10 +10,12 @@ const idOf = path => path.split('/').pop().replace(/\.json$/, '')
 const APP_PATH = /^(?:(?:cards|companies)\/[^/]+\.json|images\/[^/]+)$/
 // abort the whole run (items stay as they are); everything else is per-item
 const FATAL = new Set(['network', 'auth', 'ratelimit', 'server', 'repomissing'])
-// images/<cardId>-front.jpg -> cards/<cardId>.json
-const IMG = /^images\/(.+)-(?:front|back)\.jpg$/
+// images/<cardId>-front.jpg | -back.jpg | -prev-<n>.jpg (v1.1 previous images) -> cards/<cardId>.json
+const IMG = /^images\/(.+)-(?:front|back|prev-\d+)\.jpg$/
 const cardIdOfImage = path => IMG.exec(path)?.[1] ?? null
-const imagePaths = id => [`images/${id}-front.jpg`, `images/${id}-back.jpg`]
+// a card's image files: front / back + its previousImages (which may also hold another card's old paths after an overwrite)
+const imagePaths = (id, rec = null) => [`images/${id}-front.jpg`, `images/${id}-back.jpg`,
+  ...(Array.isArray(rec?.previousImages) ? rec.previousImages.filter(p => typeof p === 'string' && p.startsWith('images/')) : [])]
 // order-independent JSON (for "is this the same record" checks)
 const stable = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x))
 // validation.local is derived from the other fields (and its `at` is per device): not a real difference
@@ -34,11 +36,15 @@ export function createSync({ db, gh }) {
     const img = await db.images.get(path)
     return img ? { b64: await blobToB64(img.blob) } : null
   }
-  async function enqueue(path, op = 'put') {
+  // opts.after: paths whose queued puts must reach GitHub before this item (a moved image's old path is deleted
+  // only after its copy was uploaded — v1.1 overwrite / merge). Stored on the outbox row (not indexed: no schema change).
+  async function enqueue(path, op = 'put', { after } = {}) {
     await db.transaction('rw', db.outbox, db.conflicts, async () => {
       await db.outbox.where('path').equals(path).delete()
       await db.conflicts.delete(path)
-      await db.outbox.add({ path, op, state: 'ready' })
+      const row = { path, op, state: 'ready' }
+      if (Array.isArray(after) && after.length) row.after = [...after]
+      await db.outbox.add(row)
     })
   }
   async function pushOne(item) {
@@ -96,7 +102,11 @@ export function createSync({ db, gh }) {
   }
   // An image delete waits while its card's own outbox item (queued before it) is unprocessed or in conflict:
   // if the user restores the card ("keep cloud"), its images must still be there.
+  // Any item (put or delete) queued with `after` also waits while one of those paths is still in the outbox
+  // (unprocessed, failed or in conflict): overwriting images/<id>-front.jpg must not replace the remote file before
+  // its old content was uploaded under images/<id>-prev-<n>.jpg.
   async function held(item) {
+    for (const p of Array.isArray(item.after) ? item.after : []) if (await db.outbox.where('path').equals(p).count()) return true
     if (item.op !== 'delete') return false
     const id = cardIdOfImage(item.path)
     if (!id) return false
@@ -189,11 +199,12 @@ export function createSync({ db, gh }) {
     let push = true
     if (keep === 'remote') {
       if (!c.remote) {
+        const rec = t === 'cards' ? await db.cards.get(id) : null
         await db[t].delete(id); await db.files.delete(path)
         await db.outbox.where('path').equals(path).delete()
         if (t === 'cards') {
-          await db.images.bulkDelete(imagePaths(id))
-          await db.outbox.where('path').anyOf(imagePaths(id)).delete()
+          await db.images.bulkDelete(imagePaths(id, rec))
+          await db.outbox.where('path').anyOf(imagePaths(id, rec)).delete()
         }
         push = false
       } else if (both) {
@@ -209,7 +220,7 @@ export function createSync({ db, gh }) {
         await db[t].put(c.remote)
         await db.files.put({ path, sha: c.remoteSha, base: c.remote })
         await db.outbox.where('path').equals(path).delete()
-        if (t === 'cards') await db.outbox.where('path').anyOf(imagePaths(id)).filter(i => i.op === 'delete').delete()
+        if (t === 'cards') await db.outbox.where('path').anyOf(imagePaths(id, c.remote)).filter(i => i.op === 'delete').delete()
         push = false
       }
     } else {
@@ -229,8 +240,9 @@ export function createSync({ db, gh }) {
   }
   // the card was deleted remotely (with its images): queue the images this device still has; fix hasBack
   async function reuploadImages(id) {
-    const [front, back] = imagePaths(id)
-    for (const p of [front, back]) {
+    const all = imagePaths(id, await db.cards.get(id))
+    const [, back] = all
+    for (const p of all) {
       if (!(await db.images.get(p))) continue
       await db.files.delete(p)
       await enqueue(p)

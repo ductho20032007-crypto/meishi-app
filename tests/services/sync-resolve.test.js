@@ -229,3 +229,79 @@ describe('keep remote with validation (app-managed)', () => {
     expect(c.validation.local.results).toEqual(validateLocal(c))
   })
 })
+
+describe('ordered moves: a delete queued with `after` waits for those puts (v1.1 overwrite / merge)', () => {
+  it('held while a listed put is unprocessed or failed; runs in the same push once the put succeeded', async () => {
+    gh.files.set('images/b-front.jpg', { sha: 'i1', content: 'AQID' })
+    await db.files.put({ path: 'images/b-front.jpg', sha: 'i1', base: null })
+    await db.images.put({ path: 'images/a-prev-1.jpg', blob: blob() })
+    await sync.enqueue('images/a-prev-1.jpg')
+    await sync.enqueue('images/b-front.jpg', 'delete', { after: ['images/a-prev-1.jpg'] })
+    const put = gh.putFile
+    gh.putFile = async () => { throw new GitHubError('toolarge', 422, '') }
+    await sync.push()
+    expect(gh.files.has('images/b-front.jpg')).toBe(true)        // the copy is not uploaded yet -> old file kept
+    expect((await db.outbox.where('path').equals('images/b-front.jpg').first())?.op).toBe('delete')
+    gh.putFile = put
+    await sync.push()
+    expect(gh.files.has('images/a-prev-1.jpg')).toBe(true)
+    expect(gh.files.has('images/b-front.jpg')).toBe(false)
+    expect(await db.outbox.count()).toBe(0)
+  })
+  it('a later re-enqueue of the delete keeps the dependency only when given again', async () => {
+    await db.images.put({ path: 'images/a-prev-1.jpg', blob: blob() })
+    await sync.enqueue('images/a-prev-1.jpg')
+    await sync.enqueue('images/x.jpg', 'delete', { after: ['images/a-prev-1.jpg'] })
+    expect((await db.outbox.where('path').equals('images/x.jpg').first()).after).toEqual(['images/a-prev-1.jpg'])
+    await sync.enqueue('images/x.jpg', 'delete')
+    expect((await db.outbox.where('path').equals('images/x.jpg').first()).after).toBeUndefined()
+  })
+})
+
+describe('previous images (images/<id>-prev-<n>.jpg) belong to their card', () => {
+  it('their delete waits for the card in conflict; keep cloud drops it', async () => {
+    seed(gh, 'cards/a.json', { ...BASE, previousImages: ['images/a-prev-1.jpg'] }, 'x1')
+    gh.files.set('images/a-prev-1.jpg', { sha: 'p1', content: 'AQID' })
+    await sync.pull()
+    seed(gh, 'cards/a.json', { ...BASE, previousImages: ['images/a-prev-1.jpg'], memo: 'remote edit' }, 'x2')
+    await db.cards.delete('a')
+    await sync.enqueue('cards/a.json', 'delete'); await sync.enqueue('images/a-prev-1.jpg', 'delete')
+    await sync.push()
+    expect(gh.files.has('images/a-prev-1.jpg')).toBe(true)
+    await sync.resolve('cards/a.json', 'remote')
+    expect(await db.outbox.count()).toBe(0)
+    expect(gh.files.has('images/a-prev-1.jpg')).toBe(true)
+  })
+  it('keep mine on a remotely deleted card re-uploads its previous images too', async () => {
+    seed(gh, 'cards/other.json', { id: 'other' }, 'o1')
+    await db.cards.put({ ...BASE, previousImages: ['images/a-prev-1.jpg'] })
+    await db.images.bulkPut([{ path: 'images/a-front.jpg', blob: blob() }, { path: 'images/a-prev-1.jpg', blob: blob() }])
+    for (const p of ['cards/a.json', 'images/a-front.jpg', 'images/a-prev-1.jpg']) await sync.enqueue(p)
+    await sync.push()
+    for (const p of ['cards/a.json', 'images/a-front.jpg', 'images/a-prev-1.jpg']) gh.files.delete(p)
+    await db.cards.put({ ...BASE, previousImages: ['images/a-prev-1.jpg'], memo: 'edit', updatedAt: '2' }); await sync.enqueue('cards/a.json')
+    await sync.push()
+    expect((await db.conflicts.get('cards/a.json')).fields).toEqual(['*deleted'])
+    await sync.resolve('cards/a.json', 'local')
+    expect(gh.files.has('images/a-prev-1.jpg')).toBe(true)
+    expect(gh.files.has('images/a-front.jpg')).toBe(true)
+  })
+})
+
+describe('ordered overwrite: a put queued with `after` waits too', () => {
+  it('images/<id>-front.jpg is not replaced remotely before the old content is uploaded as prev', async () => {
+    gh.files.set('images/a-front.jpg', { sha: 'i1', content: 'T0xE' })   // "OLD"
+    await sync.pull()
+    await db.images.bulkPut([{ path: 'images/a-prev-1.jpg', blob: blob() }, { path: 'images/a-front.jpg', blob: blob() }])
+    await sync.enqueue('images/a-prev-1.jpg')
+    await sync.enqueue('images/a-front.jpg', 'put', { after: ['images/a-prev-1.jpg'] })
+    const put = gh.putFile
+    gh.putFile = async (path, ...r) => { if (path.includes('prev')) throw new GitHubError('toolarge', 422, ''); return put(path, ...r) }
+    await sync.push()
+    expect(gh.files.get('images/a-front.jpg').content).toBe('T0xE')
+    gh.putFile = put
+    await sync.push()
+    expect(gh.files.get('images/a-front.jpg').content).not.toBe('T0xE')
+    expect(await db.outbox.count()).toBe(0)
+  })
+})

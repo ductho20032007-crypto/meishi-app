@@ -76,3 +76,35 @@ describe('mergeRecords: validation (app-managed, never a conflict)', () => {
     expect(r.merged.validation.local.at).toBe('3')
   })
 })
+
+describe('v1.1 duplicate fields: union policy', () => {
+  const b = { id: 'a', name: 'A', notDuplicateOf: ['x'], linkedCards: [], previousImages: [], career: [], updatedAt: '1' }
+  it('notDuplicateOf / linkedCards / previousImages union when both sides changed (no conflict)', () => {
+    const l = { ...b, notDuplicateOf: ['x', 'y'], linkedCards: ['l1'], previousImages: ['images/a-prev-1.jpg'], updatedAt: '2' }
+    const r = { ...b, notDuplicateOf: ['x', 'z'], linkedCards: ['l2'], previousImages: ['images/a-prev-2.jpg'], updatedAt: '3' }
+    const { merged, conflicts } = mergeRecords(b, l, r)
+    expect(conflicts).toEqual([])
+    expect(merged.notDuplicateOf).toEqual(['x', 'y', 'z'])
+    expect(merged.linkedCards).toEqual(['l1', 'l2'])
+    expect(merged.previousImages).toEqual(['images/a-prev-1.jpg', 'images/a-prev-2.jpg'])
+  })
+  it('union also without base, and never drops an entry one side still has', () => {
+    const { merged, conflicts } = mergeRecords(b, { ...b, previousImages: ['p1'] }, { ...b, previousImages: [] })
+    expect(conflicts).toEqual([])
+    expect(merged.previousImages).toEqual(['p1'])
+    expect(mergeRecords(null, { id: 'a', linkedCards: ['q'] }, { id: 'a', linkedCards: ['r'] }).merged.linkedCards).toEqual(['q', 'r'])
+  })
+  it('career: union by until|title|deptPath, sorted by until', () => {
+    const e1 = { until: '2025-04-01', companyId: 'c', deptPath: ['営業本部', '第一営業部'], title: '課長', rank: 5, image: null }
+    const e2 = { until: '2024-01-01', companyId: 'c', deptPath: ['営業本部'], title: '係長', rank: 6, image: 'images/a-prev-1.jpg' }
+    const e1b = { ...e1, image: 'images/a-prev-2.jpg' }   // same key -> one entry (local first)
+    const { merged, conflicts } = mergeRecords(b, { ...b, career: [e1] }, { ...b, career: [e1b, e2] })
+    expect(conflicts).toEqual([])
+    expect(merged.career).toEqual([e2, e1])
+  })
+  it('v1 records (no such fields) stay without them', () => {
+    const v1 = { id: 'a', name: 'A', updatedAt: '1' }
+    const { merged } = mergeRecords(v1, { ...v1, name: 'B', updatedAt: '2' }, v1)
+    expect('career' in merged || 'linkedCards' in merged).toBe(false)
+  })
+})

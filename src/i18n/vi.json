@@ -50,7 +50,8 @@
     "other": "Lỗi không xác định",
     "no_image": "Chưa có ảnh",
     "bad_response": "Gemini không đọc được danh thiếp này",
-    "unsupported_image": "Định dạng ảnh không hỗ trợ"
+    "unsupported_image": "Định dạng ảnh không hỗ trợ",
+    "image_unavailable": "Không lấy được ảnh thẻ (đang offline?) — chưa có gì thay đổi"
   },
   "setup": {
     "title": "Đang cài đặt",
@@ -503,5 +504,56 @@
     "textOnlyStale": "Chỉ để tham khảo (dữ liệu đã thay đổi sau lần kiểm tra).",
     "widthOnly": "toàn khổ → bán khổ",
     "companyRecordNote": "Thay đổi tên công ty như in trên thẻ. Tên hiển thị phía trên lấy từ dữ liệu công ty (sửa ở mục Công ty)."
+  },
+  "dup": {
+    "title": "Có thể trùng với",
+    "none": "Không có thẻ trùng",
+    "chip": "Nghi trùng ({n})",
+    "badge": "Nghi trùng",
+    "level": {
+      "certain": "Cùng người",
+      "likely": "Nhiều khả năng cùng người",
+      "possible": "Có thể cùng người"
+    },
+    "reason": {
+      "email": "Trùng email",
+      "mobile": "Trùng số di động",
+      "name+company": "Trùng họ tên, cùng công ty",
+      "kana+company": "Trùng cách đọc (kana), cùng công ty",
+      "latin+company": "Trùng tên Latin, cùng công ty",
+      "name": "Trùng họ tên, khác công ty"
+    },
+    "action": {
+      "overwrite": "Ghi đè",
+      "overwriteHint": "Giữ thẻ cũ và cập nhật bằng thẻ mới (chuyển bộ phận / thăng chức). Chức vụ cũ được lưu trong quá trình công tác.",
+      "merge": "Gộp",
+      "mergeHint": "So sánh hai thẻ và chọn giá trị cho từng trường. Chỉ còn lại một thẻ.",
+      "notDuplicate": "Không phải trùng",
+      "notDuplicateHint": "Hai người khác nhau: không gợi ý cặp này nữa.",
+      "link": "Cùng người, giữ cả hai",
+      "linkHint": "Giữ cả hai thẻ và hiện trong lịch sử danh thiếp của người này.",
+      "keepOldImage": "Giữ ảnh thẻ cũ",
+      "confirmOverwrite": "Ghi đè thẻ cũ bằng thẻ mới?",
+      "changes": "{field}: {from} → {to}",
+      "done": "Đã xong",
+      "failed": "Không thực hiện được — chưa có gì thay đổi"
+    },
+    "career": {
+      "title": "Quá trình công tác",
+      "until": "đến {date}"
+    },
+    "linked": {
+      "title": "Lịch sử danh thiếp"
+    },
+    "previousImages": {
+      "title": "Ảnh thẻ trước đây"
+    },
+    "merge": {
+      "title": "Gộp thẻ",
+      "keep": "Giữ",
+      "drop": "Thẻ kia",
+      "main": "Thẻ chính",
+      "apply": "Gộp"
+    }
   }
 }
