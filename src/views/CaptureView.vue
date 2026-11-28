@@ -1,21 +1,25 @@
 <script setup>
-// ② Capture / confirm — native camera via a file input, rotate, optional back side, quick notes, save (OCR runs async).
-import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+// ② Capture / confirm — native camera via a file input, crop editor (auto-detected quad + manual corners),
+// rotate, optional back side, quick notes, save (OCR runs async).
+import { ref, shallowRef, markRaw, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '../components/Icon.vue'
+import CropEditor from '../components/CropEditor.vue'
 import { db } from '../services/db.js'
 import { getApp } from '../services/app.js'
 import { useLive } from '../composables/useLive.js'
 import { status } from '../stores/status.js'
-import { prepareImage, makeThumb } from '../lib/image.js'
+import { prepareImage, makeThumb, fileToCanvas, canvasToImageData } from '../lib/image.js'
+import { loadCv, detectCard } from '../lib/detectCard.js'
+import { scaleCorners } from '../lib/cropEditor.js'
 import { cardTags, todayLocal } from '../lib/listing.js'
 
 const { t } = useI18n()
 const router = useRouter()
 
 // ---- images ----
-const sides = reactive({ front: null, back: null })     // { file, rotate, blob, url }
+const sides = reactive({ front: null, back: null })     // { file (cropped JPEG), rotate, blob, url }
 const current = ref('front')
 const preparing = ref(false)
 const error = ref('')
@@ -31,10 +35,11 @@ function openCamera(side) {
   input.value.click()
 }
 const release = s => { if (s?.url) URL.revokeObjectURL(s.url) }
+// file = the cropped JPEG; rotation re-encodes it, rotate 0 uses it as is
 async function setSide(side, file, rotate) {
   preparing.value = true; error.value = ''; note.value = ''
   try {
-    const blob = await prepareImage(file, { rotate })
+    const blob = rotate ? await prepareImage(file, { rotate, quality: 0.85 }) : file
     if (!alive) return   // left the page while the image was being prepared
     release(sides[side])
     sides[side] = { file, rotate, blob, url: URL.createObjectURL(blob) }
@@ -46,7 +51,55 @@ async function setSide(side, file, rotate) {
 }
 function onFile(e) {
   const file = e.target.files?.[0]
-  if (file) setSide(target, file, 0)
+  if (file) startCrop(target, file)
+}
+
+// ---- crop ----
+// picked photo → source canvas (≤ 2400 px, orientation applied) → CropEditor (detects on a ≤ 1000 px copy) → cropped JPEG
+const CV_WAIT_MS = 8000
+const DETECT_SIDE = 1000
+const crop = shallowRef(null)   // { side, source: canvas, detect }
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)))
+function withTimeout(p, ms) {
+  let timer
+  return Promise.race([p, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), ms) })]).finally(() => clearTimeout(timer))
+}
+function makeDetector(canvas) {
+  let small = null
+  return async () => {
+    let cv
+    try { cv = await withTimeout(loadCv(), CV_WAIT_MS) } catch { return { unavailable: true } }   // manual crop only
+    await nextFrame()
+    small ||= canvasToImageData(canvas, { maxSide: DETECT_SIDE })
+    const r = detectCard(small, cv)
+    if (!r.corners) return r
+    return { corners: scaleCorners(r.corners, canvas.width / small.width, canvas.height / small.height), confidence: r.confidence }
+  }
+}
+async function startCrop(side, file) {
+  preparing.value = true; error.value = ''; note.value = ''
+  try {
+    await nextFrame()   // paint "Preparing image…" before decoding
+    const source = await fileToCanvas(file)
+    if (!alive) return
+    crop.value = { side, source: markRaw(source), detect: makeDetector(source) }
+  } catch (e) {
+    if (!alive) return
+    error.value = e?.kind === 'unsupported_image' ? t('capture.unsupported') : t('capture.failed')
+  } finally { preparing.value = false }
+}
+function closeCrop() {
+  const c = crop.value
+  crop.value = null
+  if (c) { c.source.width = 0; c.source.height = 0 }   // free the bitmap memory
+}
+function onCropDone({ blob }) {
+  const side = crop.value?.side
+  closeCrop()
+  if (!side || !alive) return
+  release(sides[side])
+  sides[side] = { file: blob, rotate: 0, blob, url: URL.createObjectURL(blob) }
+  current.value = side
 }
 function rotate() {
   const s = sides[current.value]
@@ -102,8 +155,11 @@ function back() {
   if (router.options.history.state?.back) router.back(); else router.replace('/')
 }
 
-onMounted(() => openCamera('front'))
-onBeforeUnmount(() => { alive = false; clearImages() })
+onMounted(() => {
+  openCamera('front')
+  loadCv().catch(() => {})   // warm OpenCV in the background; detection falls back to manual if it is not ready
+})
+onBeforeUnmount(() => { alive = false; clearImages(); closeCrop() })
 </script>
 
 <template>
@@ -167,6 +223,8 @@ onBeforeUnmount(() => { alive = false; clearImages() })
       <label class="f"><span class="lbl">{{ t('capture.memo') }}</span>
         <textarea v-model="form.memo" rows="3" class="inp area" /></label>
     </form>
+
+    <CropEditor v-if="crop" :source="crop.source" :detect="crop.detect" @done="onCropDone" @cancel="closeCrop" />
 
     <footer class="foot">
       <button type="button" class="big" :disabled="saving || preparing" @click="save(false)">{{ t('capture.saveRead') }}</button>

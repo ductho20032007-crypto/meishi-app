@@ -200,6 +200,26 @@
     "saved": "Đã lưu. Chụp thẻ tiếp theo.",
     "discard": "Bỏ các ảnh vừa chụp?"
   },
+  "crop": {
+    "title": "Cắt ảnh danh thiếp",
+    "detecting": "Đang tìm danh thiếp…",
+    "hintCheck": "Kiểm tra lại 4 góc",
+    "hintDrag": "Kéo 4 góc tới mép danh thiếp",
+    "manual": "Hiện chưa dùng được tự động nhận diện — hãy kéo 4 góc bằng tay.",
+    "auto": "Tự động",
+    "full": "Toàn ảnh",
+    "cancel": "Huỷ",
+    "done": "Xong",
+    "working": "Đang cắt ảnh…",
+    "failed": "Không cắt được ảnh. Hãy thử lại.",
+    "keys": "Phím mũi tên để di chuyển góc, Shift + mũi tên để đi nhanh hơn.",
+    "corner": {
+      "tl": "Góc trên bên trái",
+      "tr": "Góc trên bên phải",
+      "br": "Góc dưới bên phải",
+      "bl": "Góc dưới bên trái"
+    }
+  },
   "detail": {
     "edit": "Sửa",
     "sides": "Mặt danh thiếp",

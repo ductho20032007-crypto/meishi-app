@@ -200,6 +200,26 @@
     "saved": "Saved. Capture the next card.",
     "discard": "Discard the photos you took?"
   },
+  "crop": {
+    "title": "Crop the card",
+    "detecting": "Finding the card…",
+    "hintCheck": "Check the corners",
+    "hintDrag": "Drag the corners to the card's edges",
+    "manual": "Automatic detection isn't available right now — drag the corners by hand.",
+    "auto": "Auto",
+    "full": "Full image",
+    "cancel": "Cancel",
+    "done": "Done",
+    "working": "Cropping…",
+    "failed": "Couldn't crop the image. Try again.",
+    "keys": "Arrow keys move a corner, Shift + arrow moves faster.",
+    "corner": {
+      "tl": "Top-left corner",
+      "tr": "Top-right corner",
+      "br": "Bottom-right corner",
+      "bl": "Bottom-left corner"
+    }
+  },
   "detail": {
     "edit": "Edit",
     "sides": "Card side",

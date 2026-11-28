@@ -14,7 +14,11 @@ Ngày: 2026-11-27 · Trạng thái: chờ duyệt · Bổ sung cho `2026-11-20-m
    Nút: **Tự động** (chạy lại detect) · **Toàn ảnh** (4 góc = 4 góc ảnh) · **Xong**.
 3. **Xong** → `warpCard()` nắn phối cảnh về hình chữ nhật → ảnh JPEG (cạnh dài 1600px, q 0.85) → preview như hiện tại
    (vẫn có Xoay 90°, Chụp lại, Mặt sau — mặt sau cũng qua CropEditor).
-4. Không tìm được tứ giác (tin cậy thấp) → khung mặc định lùi vào 6% mỗi cạnh, người dùng chỉnh tay.
+4. Có tứ giác → **luôn hiện tứ giác đó** (kể cả tin cậy < 0,5); tin cậy < 0,5 → kèm gợi ý "Kiểm tra lại 4 góc".
+   Không tìm được tứ giác → khung mặc định lùi vào 6% mỗi cạnh + gợi ý "Kéo 4 góc tới mép danh thiếp".
+   OpenCV được tải nền ngay khi mở màn Chụp; khi chọn ảnh chờ tối đa ~8 s — chưa sẵn sàng/lỗi → bỏ qua tự động,
+   chỉ hiện ghi chú nhỏ (không báo lỗi), người dùng chỉnh tay. Kéo góc làm tứ giác không hợp lệ bị chặn (giữ vị trí hợp lệ cuối),
+   góc luôn nằm trong ảnh; nút **Xong** khoá khi tứ giác không hợp lệ. Ảnh nguồn để nắn ≤ 2400px cạnh dài.
 
 ### Chi tiết kỹ thuật
 - OpenCV.js: gói `@techstark/opencv-js` (pin version), **chỉ import động ở màn Chụp** (chunk riêng, không vào bundle chính);
