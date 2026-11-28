@@ -145,25 +145,21 @@ describe('AI validation queue', () => {
     await repo.validateAi(pend)                       // not OCR'd yet: no-op
     expect(validateAi).toHaveBeenCalledTimes(2)
   })
-  it('user edit of company-level fields during validation -> result stored stale, then re-checked; other edits kept', async () => {
-    const g = gate(), g2 = gate()
+  it('user edit of company-level fields during validation -> result stored done + stale, NO automatic re-run; other edits kept', async () => {
+    const g = gate()
     const { repo, db, validateAi } = setup({ validate: async () => { await g.p; return structuredClone(RES) } })
     const id = await repo.createCard({ front: blob() })
     await repo.runOcr(id)
     await tick()
     await repo.updateCard(id, { companyRaw: 'ABC商事株式会社 東京支店', memo: 'note' })
-    validateAi.mockImplementationOnce(async () => { await g2.p; return { ...structuredClone(RES), model: 'gemini-2nd' } })
     g.open()
-    await tick(20)
-    let c = await db.cards.get(id)
-    expect(c).toMatchObject({ companyRaw: 'ABC商事株式会社 東京支店', memo: 'note' })
-    expect(c.validation.ai).toMatchObject({ status: 'pending', stale: true, results: RES.results })   // first result, stale until the re-run
-    g2.open()
     await repo.idle()
-    c = await db.cards.get(id)
-    expect(validateAi).toHaveBeenCalledTimes(2)
-    expect(validateAi.mock.calls[1][0].companyRaw).toBe('ABC商事株式会社 東京支店')
-    expect(c.validation.ai).toMatchObject({ status: 'done', stale: false, model: 'gemini-2nd' })
+    const c = await db.cards.get(id)
+    expect(validateAi).toHaveBeenCalledTimes(1)
+    expect(c).toMatchObject({ companyRaw: 'ABC商事株式会社 東京支店', memo: 'note' })
+    expect(c.validation.ai).toMatchObject({ status: 'done', stale: true, results: RES.results })
+    expect(await repo.processPending()).toEqual([])
+    expect(validateAi).toHaveBeenCalledTimes(1)
   })
   it('I2: edit + Check again while running -> two calls, final result not stale', async () => {
     const g = gate()

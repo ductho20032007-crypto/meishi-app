@@ -186,10 +186,11 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
       const saved = await writeAi(id, (c, t) => {
         if (ctl.signal.aborted || !stillPending(c)) return null
         const changed = !sameJson(aiProjection(c), sent) // the user changed company-level fields meanwhile
-        again = changed || recheck.has(id)
-        // stored now (stale), checked again right after when the data changed or the user asked again
+        // an edit alone only marks the result stale (spec: no automatic re-run, saves quota); a "Check again"
+        // requested during the run keeps it pending and queues the follow-up run
+        again = recheck.has(id)
         return {
-          at: t, model: r.model ?? null, status: again ? 'pending' : 'done', error: null, stale: again,
+          at: t, model: r.model ?? null, status: again ? 'pending' : 'done', error: null, stale: changed || again,
           results: r.results || [], sources: r.sources || [], hasSearchEntryPoint: !!r.hasSearchEntryPoint
         }
       })
