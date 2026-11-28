@@ -5,7 +5,7 @@
 // sync), plus AI results (validation.ai.results) — AI text is untrusted: views render it as plain text only.
 //   { src: 'local'|'ai', code, field, indices: number[]|null, level, ...the original result }
 // indices = the array items (emails / phones) the entry is about; null = the whole field.
-import { validateLocal, parsePhone } from './validate.js'
+import { validateLocal, parsePhone, websiteDomain } from './validate.js'
 import { emailDomain } from './validationState.js'
 import { RANK_LABELS } from '../data/titles.js'
 
@@ -137,13 +137,29 @@ function applyLocal(card, e) {
   return { patch: { phones: next }, changes: [ch] }
 }
 
+// AI suggestions are untrusted text: each kind must look like a value of its field before Apply is offered
+const CTRL = /[\p{Cc}\u2028\u2029]/u
+const oneLine = (s, max) => (s && s.length <= max && !CTRL.test(s) ? s : null)
+function aiWebsite(s) {
+  if (/\s/.test(s)) return null
+  const scheme = s.match(/^([a-z][a-z0-9+.-]*):/i)
+  if (scheme && !/^https?$/i.test(scheme[1])) return null
+  const url = scheme ? s : `https://${s}`
+  return websiteDomain(url) && oneLine(url, 300) ? url : null
+}
+function aiPhone(s) {
+  const ph = parsePhone(s)
+  return !ph.bad && /^\d{6,}$/.test(ph.national || '') && /^[0-9+\-\s().]+$/.test(ph.clean) ? ph.clean : null
+}
+
 function applyAi(card, e) {
   const target = AI_CARD_FIELD[e.field]
   const s = str(e.suggestion)
-  if (!target || !s) return null
+  if (!target || !s || card.validation?.ai?.stale) return null   // stale: the result may be about old values
   if (['companyRaw', 'website', 'address'].includes(target)) {
-    if (!changed(str(card[target]), s)) return null
-    return { patch: { [target]: s }, changes: [{ field: target, from: str(card[target]), to: s }] }
+    const v = target === 'website' ? aiWebsite(s) : oneLine(s, 300)
+    if (!v || !changed(str(card[target]), v)) return null
+    return { patch: { [target]: v }, changes: [{ field: target, from: str(card[target]), to: v }] }
   }
   if (!e.value) return null
   if (target === 'emails') {
@@ -160,21 +176,36 @@ function applyAi(card, e) {
     return changes.length ? { patch: { emails: next }, changes } : null
   }
   if (target === 'phones') {
+    const num = aiPhone(s)
+    if (!num) return null
     const list = arr(card.phones)
     const i = list.findIndex(p => phoneClean(p) === e.value || str(p?.value) === e.value)
-    if (i < 0 || str(list[i]?.value) === s) return null
+    if (i < 0) return null
+    // keep the item's label / annotation ("TEL …", "(代表)") and type: only the number is replaced
+    const old = str(list[i]?.value)
+    const clean = phoneClean(list[i])
+    const value = clean && old.includes(clean) ? old.replace(clean, num) : num
+    if (value === old) return null
     const next = [...list]
-    next[i] = { ...list[i], type: list[i]?.type || 'office', value: s }
-    return { patch: { phones: next }, changes: [{ field: 'phones', from: str(list[i]?.value), to: s }] }
+    next[i] = { ...list[i], type: list[i]?.type || 'office', value }
+    return { patch: { phones: next }, changes: [{ field: 'phones', from: old, to: value }] }
   }
   // deptPath
+  const v = oneLine(s, 100)
   const list = arr(card.deptPath)
   const i = list.findIndex(x => str(x) === e.value)
-  if (i < 0 || str(list[i]) === s) return null
+  if (!v || i < 0 || str(list[i]) === v) return null
   const next = [...list]
-  next[i] = s
-  return { patch: { deptPath: next }, changes: [{ field: 'deptPath', from: str(list[i]), to: s }] }
+  next[i] = v
+  return { patch: { deptPath: next }, changes: [{ field: 'deptPath', from: str(list[i]), to: v }] }
 }
+
+// the confirmed change list is still what Apply would do now (re-validated on confirm)
+export const sameChanges = (a, b) => !!a && !!b && JSON.stringify(a.changes) === JSON.stringify(b.changes) && JSON.stringify(a.patch) === JSON.stringify(b.patch)
+// old and new differ only by character width (full-width -> half-width)
+export const widthOnly = c => typeof c?.from === 'string' && typeof c?.to === 'string' && c.from !== c.to && c.from.normalize('NFKC') === c.to.normalize('NFKC')
+// Apply results that change an array field (the sheet closes after those: indices may have moved)
+export const isArrayApply = a => !!a && Object.keys(a.patch).some(k => Array.isArray(a.patch[k]))
 
 // ---------------------------------------------------------------- display
 // i18n params of a local result: {country} -> localized country, {rank}/{expected} -> "n · rank label"

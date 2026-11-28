@@ -178,6 +178,17 @@ describe('updateCard', () => {
     const id = await repo.createCard({ front: blob() })
     expect((await repo.updateCard(id, { title: '部長', rank: 2 })).rank).toBe(2)
   })
+  it('expectUpdatedAt: writes when unchanged, throws kind "changed" (nothing written) when the card changed', async () => {
+    const { repo, db, sync } = setup()
+    const id = await repo.createCard({ front: blob() })
+    const at = (await db.cards.get(id)).updatedAt
+    expect((await repo.updateCard(id, { memo: 'a' }, { expectUpdatedAt: at })).memo).toBe('a')
+    await db.cards.update(id, { updatedAt: '2026-11-23T00:00:00.000Z' })
+    sync.enqueue.mockClear()
+    await expect(repo.updateCard(id, { memo: 'b' }, { expectUpdatedAt: at })).rejects.toMatchObject({ kind: 'changed' })
+    expect((await db.cards.get(id)).memo).toBe('a')
+    expect(sync.enqueue).not.toHaveBeenCalled()
+  })
 })
 
 describe('company helpers', () => {

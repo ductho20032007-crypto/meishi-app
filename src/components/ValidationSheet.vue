@@ -2,7 +2,7 @@
 // Sheet with the checks of one field group (optionally one item): local results (live) and AI results (also stale
 // ones, with a note). AI text is untrusted: rendered as text only; links are https only, new tab, noopener.
 // "Apply" builds a patch (lib/validationView buildApply), asks for confirmation (old -> new) and saves via updateCard.
-import { ref, shallowRef, computed, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, computed, nextTick, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Sheet from './Sheet.vue'
 import Icon from './Icon.vue'
@@ -10,7 +10,7 @@ import LevelIcon from './LevelIcon.vue'
 import SearchSuggestions from './SearchSuggestions.vue'
 import { getApp } from '../services/app.js'
 import { RANK_LABELS } from '../data/titles.js'
-import { groupEntries, aiShown, buildApply, entryText, safeHref, sourceLabel } from '../lib/validationView.js'
+import { groupEntries, aiShown, buildApply, entryText, safeHref, sourceLabel, sameChanges, widthOnly, isArrayApply } from '../lib/validationView.js'
 
 const props = defineProps({
   card: { type: Object, required: true },
@@ -19,7 +19,7 @@ const props = defineProps({
   index: { type: Number, default: null },
   itemLabel: { type: String, default: '' }
 })
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'toast'])
 const { t, locale } = useI18n()
 
 const title = computed(() => [t(`field.${props.group}`), props.itemLabel].filter(Boolean).join(' · '))
@@ -31,7 +31,9 @@ const stale = computed(() => !!aiBlock.value?.stale && ai.value.length > 0)
 const searchHtml = computed(() => (ai.value.length && typeof aiBlock.value?.searchEntryPoint === 'string' ? aiBlock.value.searchEntryPoint : ''))
 
 const text = e => entryText(e, t, locale.value)
-const apply = e => buildApply(props.card, e)
+// Apply result of every shown entry, computed once per card change
+const applies = computed(() => new Map(list.value.map(e => [e, buildApply(props.card, e)])))
+const apply = e => applies.value.get(e) ?? null
 const fieldLabel = f => t(`field.${f === 'companyRaw' ? 'companyRaw' : f}`)
 const rankText = n => (RANK_LABELS[n] ? `${n} · ${RANK_LABELS[n][locale.value] || RANK_LABELS[n].en}` : String(n ?? ''))
 const showVal = (field, v) => (field === 'rank' ? rankText(v) : (v === '' || v == null ? t('common.empty') : String(v)))
@@ -49,29 +51,47 @@ function suggestionText(e) {
 const sources = e => (Array.isArray(e.sources) ? e.sources : []).map(s => ({ href: safeHref(s?.url), label: sourceLabel(s) })).filter(s => s.href)
 
 // ---- apply with confirmation ----
-const confirming = shallowRef(null)     // { patch, changes } (shallow: the patch goes to IndexedDB as a plain object)
+// { entry, result: { patch, changes }, updatedAt } (shallow: the patch goes to IndexedDB as a plain object)
+const confirming = shallowRef(null)
+const confirmBtn = ref(null)
+const sheetRef = ref(null)
 const saving = ref(false)
+const companyNote = computed(() => !!props.card.companyId && !!confirming.value?.result.changes.some(c => c.field === 'companyRaw'))
 const toast = ref('')
 let timer = null
 const say = m => { toast.value = m; clearTimeout(timer); timer = setTimeout(() => { toast.value = '' }, 1800) }
 onBeforeUnmount(() => clearTimeout(timer))
-function ask(e) { const a = apply(e); if (a) confirming.value = a }
+async function ask(e) {
+  const a = apply(e)
+  if (!a) return
+  confirming.value = { entry: e, result: a, updatedAt: props.card.updatedAt }
+  await nextTick()
+  confirmBtn.value?.focus()
+}
+const changedMsg = () => { confirming.value = null; say(t('validate.changed')) }
 async function confirmApply() {
-  if (!confirming.value || saving.value) return
+  const c = confirming.value
+  if (!c || saving.value) return
+  // re-validate against the card as it is now: abort when the change would differ from what was confirmed
+  const now = buildApply(props.card, c.entry)
+  if (props.card.updatedAt !== c.updatedAt || !sameChanges(c.result, now)) { changedMsg(); return }
   saving.value = true
   try {
-    await getApp().repo.updateCard(props.card.id, confirming.value.patch)
+    await getApp().repo.updateCard(props.card.id, c.result.patch, { expectUpdatedAt: c.updatedAt })
     confirming.value = null
-    say(t('validate.applied'))
+    if (isArrayApply(c.result)) {   // item positions may have moved: close, toast on the page
+      emit('toast', t('validate.applied'))
+      sheetRef.value?.close()
+    } else say(t('validate.applied'))
   } catch (err) {
-    console.warn('apply', err)
-    say(t('validate.applyFailed'))
+    if (err?.kind === 'changed') changedMsg()
+    else { console.warn('apply', err); say(t('validate.applyFailed')) }
   } finally { saving.value = false }
 }
 </script>
 
 <template>
-  <Sheet :title="title" @close="emit('close')">
+  <Sheet ref="sheetRef" :title="title" @close="emit('close')">
     <p v-if="!list.length" class="hint">{{ t('validate.none') }}</p>
 
     <section v-if="local.length" class="grp">
@@ -108,7 +128,7 @@ async function confirmApply() {
             <span class="sl">{{ t('validate.suggestion') }}</span>
             <span class="sv">{{ suggestionText(e) }}</span>
             <button v-if="apply(e)" type="button" class="btn apply" @click="ask(e)">{{ t('validate.apply') }}</button>
-            <span v-else class="hint">{{ t('validate.textOnly') }}</span>
+            <span v-else class="hint">{{ aiBlock?.stale ? t('validate.textOnlyStale') : t('validate.textOnly') }}</span>
           </div>
           <div v-if="sources(e).length" class="srcs">
             <span class="sl">{{ t('validate.ai.sources') }}</span>
@@ -124,20 +144,22 @@ async function confirmApply() {
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
 
     <template v-if="confirming" #foot>
-      <div class="confirm" role="group" :aria-label="t('validate.applyTitle')">
-        <strong class="ct">{{ t('validate.applyTitle') }}</strong>
-        <ul class="chg">
-          <li v-for="(c, k) in confirming.changes" :key="k">
+      <div class="confirm" role="alertdialog" aria-labelledby="vs-confirm-title" aria-describedby="vs-confirm-chg">
+        <strong id="vs-confirm-title" class="ct">{{ t('validate.applyTitle') }}</strong>
+        <ul id="vs-confirm-chg" class="chg">
+          <li v-for="(c, k) in confirming.result.changes" :key="k">
             <span class="cf">{{ fieldLabel(c.field) }}</span>
             <span class="old">{{ showVal(c.field, c.from) }}</span>
             <span aria-hidden="true">→</span>
             <span class="new">{{ showVal(c.field, c.to) }}</span>
             <span v-if="c.toType" class="ty">{{ t('validate.typeChange', { from: typeText(c.fromType), to: typeText(c.toType) }) }}</span>
+            <span v-if="widthOnly(c)" class="ty">{{ t('validate.widthOnly') }}</span>
           </li>
         </ul>
+        <p v-if="companyNote" class="hint">{{ t('validate.companyRecordNote') }}</p>
         <div class="cb">
           <button type="button" class="btn" :disabled="saving" @click="confirming = null">{{ t('common.cancel') }}</button>
-          <button type="button" class="btn primary" :disabled="saving" @click="confirmApply">{{ t('validate.applyConfirm') }}</button>
+          <button ref="confirmBtn" type="button" class="btn primary" :disabled="saving" @click="confirmApply">{{ t('validate.applyConfirm') }}</button>
         </div>
       </div>
     </template>

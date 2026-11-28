@@ -127,7 +127,7 @@ describe('buildApply — AI', () => {
   })
   it('phones: item whose cleaned value equals value (type kept)', () => {
     const r = buildApply(CARD, ai({ code: 'A5', field: 'phones', value: '03-1234-5678', suggestion: '03-1234-5600' }))
-    expect(r.patch.phones).toEqual([CARD.phones[0], { type: 'office', value: '03-1234-5600' }])
+    expect(r.patch.phones).toEqual([CARD.phones[0], { type: 'office', value: 'TEL 03-1234-5600 (代)' }])
     expect(buildApply(CARD, ai({ code: 'A5', field: 'phones', value: '06-0000-0000', suggestion: '03-1' }))).toBe(null)
     expect(buildApply(CARD, ai({ code: 'A5', field: 'phones', value: null, suggestion: '03-1' }))).toBe(null)
   })
@@ -176,5 +176,48 @@ describe('groups', () => {
     const e = [L({ level: 'warn' }), L({ code: 'L7', field: 'rank', index: undefined, level: 'error' }), L({ code: 'L8', field: 'nameKana', index: undefined, level: 'ok' })]
     expect(problemGroups(e)).toEqual([{ group: 'title', level: 'error', errors: 1, warnings: 0 }, { group: 'emails', level: 'warn', errors: 0, warnings: 1 }])
     expect(groupEntries(e, 'name').length).toBe(1)
+  })
+})
+
+describe('buildApply — AI safety (review I2/I3)', () => {
+  const ai = o => ({ src: 'ai', ...A(o) })
+  it('no Apply for stale AI results', () => {
+    const c = { ...CARD, validation: { ai: { stale: true } } }
+    expect(buildApply(c, ai({ field: 'website', suggestion: 'https://www.abc.example.jp' }))).toBe(null)
+    expect(buildApply(c, ai({ code: 'A3', field: 'emails', value: 'abc.example.jp', suggestion: 'abd.example.jp' }))).toBe(null)
+    // local suggestions are unaffected
+    expect(buildApply(c, { src: 'local', code: 'L6', field: 'address', suggestion: 'x' })).not.toBe(null)
+  })
+  it('website: javascript:/data:/prose rejected; https added when missing; http(s) kept', () => {
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'The official site is abc.com', 'call the HQ', 'ftp://abc.example.jp', 'https://']) {
+      expect(buildApply(CARD, ai({ field: 'website', suggestion: bad })), bad).toBe(null)
+    }
+    expect(buildApply(CARD, ai({ field: 'website', suggestion: 'www.abc.example.jp' })).patch).toEqual({ website: 'https://www.abc.example.jp' })
+    expect(buildApply(CARD, ai({ field: 'website', suggestion: 'http://abc2.example.jp/' })).patch).toEqual({ website: 'http://abc2.example.jp/' })
+  })
+  it('phones: prose rejected; label / annotation / type of the original kept', () => {
+    const c = { ...CARD, phones: [{ type: 'office', value: 'TEL 03-1234-5678 (代表)' }] }
+    expect(buildApply(c, ai({ code: 'A5', field: 'phones', value: '03-1234-5678', suggestion: 'call the HQ' }))).toBe(null)
+    expect(buildApply(c, ai({ code: 'A5', field: 'phones', value: '03-1234-5678', suggestion: '03-1234-56ab' }))).toBe(null)
+    expect(buildApply(c, ai({ code: 'A5', field: 'phones', value: '03-1234-5678', suggestion: '03-1234-9999' })).patch.phones)
+      .toEqual([{ type: 'office', value: 'TEL 03-1234-9999 (代表)' }])
+  })
+  it('deptPath / companyRaw / address: single line, length limits, no control chars', () => {
+    expect(buildApply(CARD, ai({ code: 'A7', field: 'deptPath', value: '第一営業部', suggestion: '第1\n営業部' }))).toBe(null)
+    expect(buildApply(CARD, ai({ code: 'A7', field: 'deptPath', value: '第一営業部', suggestion: 'x'.repeat(101) }))).toBe(null)
+    expect(buildApply(CARD, ai({ code: 'A7', field: 'deptPath', value: '第一営業部', suggestion: 'x'.repeat(100) }))).not.toBe(null)
+    expect(buildApply(CARD, ai({ code: 'A1', field: 'company', suggestion: 'A\u0007B' }))).toBe(null)
+    expect(buildApply(CARD, ai({ code: 'A1', field: 'company', suggestion: 'x'.repeat(301) }))).toBe(null)
+    expect(buildApply(CARD, ai({ code: 'A4', field: 'address', suggestion: '東京都\u2028千代田区' }))).toBe(null)
+    expect(buildApply(CARD, ai({ code: 'A4', field: 'address', suggestion: 'x'.repeat(300) }))).not.toBe(null)
+  })
+  it('sameChanges / widthOnly helpers', async () => {
+    const { sameChanges, widthOnly } = await import('../../src/lib/validationView.js')
+    const a = buildApply(CARD, ai({ field: 'website', suggestion: 'https://www.abc.example.jp' }))
+    expect(sameChanges(a, buildApply(CARD, ai({ field: 'website', suggestion: 'https://www.abc.example.jp' })))).toBe(true)
+    expect(sameChanges(a, null)).toBe(false)
+    expect(sameChanges(a, buildApply({ ...CARD, website: 'x.example' }, ai({ field: 'website', suggestion: 'https://www.abc.example.jp' })))).toBe(false)
+    expect(widthOnly({ from: 'ｔａｒｏ＠abc.jp', to: 'taro@abc.jp' })).toBe(true)
+    expect(widthOnly({ from: 'taro@abc.jp', to: 'taro@abd.jp' })).toBe(false)
   })
 })

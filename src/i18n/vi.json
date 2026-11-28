@@ -498,6 +498,10 @@
     "applyFailed": "Không áp dụng được thay đổi",
     "textOnly": "Chỉ để tham khảo — sửa thẻ nếu muốn dùng.",
     "typeChange": "loại {from} → {to}",
-    "newTab": "(mở trong tab mới)"
+    "newTab": "(mở trong tab mới)",
+    "changed": "Thẻ đã thay đổi — vui lòng kiểm tra lại.",
+    "textOnlyStale": "Chỉ để tham khảo (dữ liệu đã thay đổi sau lần kiểm tra).",
+    "widthOnly": "toàn khổ → bán khổ",
+    "companyRecordNote": "Thay đổi tên công ty như in trên thẻ. Tên hiển thị phía trên lấy từ dữ liệu công ty (sửa ở mục Công ty)."
   }
 }

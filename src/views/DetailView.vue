@@ -280,7 +280,7 @@ function back() {
       </div>
     </dialog>
 
-    <ValidationSheet v-if="sheet && card" :card="card" :entries="vAll" :group="sheet.group" :index="sheet.index" :item-label="sheet.itemLabel" @close="sheet = null" />
+    <ValidationSheet v-if="sheet && card" :card="card" :entries="vAll" :group="sheet.group" :index="sheet.index" :item-label="sheet.itemLabel" @close="sheet = null" @toast="showToast" />
 
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
   </div>

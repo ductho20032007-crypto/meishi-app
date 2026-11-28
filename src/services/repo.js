@@ -295,10 +295,12 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
     return id
   }
 
-  async function updateCard(id, patch) {
+  // opts.expectUpdatedAt: write only if the card was not changed since it was read (else throws kind 'changed')
+  async function updateCard(id, patch, { expectUpdatedAt } = {}) {
     const next = await tx(async () => {
       const cur = await db.cards.get(id)
       if (!cur) throw new Error(`card not found: ${id}`)
+      if (expectUpdatedAt !== undefined && cur.updatedAt !== expectUpdatedAt) throw Object.assign(new Error('card changed'), { kind: 'changed' })
       const t = now()
       let n = { ...cur, ...patch, id, updatedAt: t }
       if (patch.title !== undefined && patch.title !== cur.title && patch.rank === undefined) n.rank = rankFor(patch.title)

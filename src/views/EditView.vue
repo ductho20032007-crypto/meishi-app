@@ -124,6 +124,8 @@ const formCard = computed(() => ({
 const hints = computed(() => (original.value ? hintsByField(validateLocal(formCard.value)) : {}))
 const hint = (field, i) => hints.value[i === undefined ? field : `${field}:${i}`] || null
 const hintText = r => entryText({ ...r, src: 'local' }, t, locale.value)
+const hid = (field, i) => `vh-${field}${i === undefined ? '' : `-${i}`}`
+const desc = (field, i) => (hint(field, i) ? hid(field, i) : undefined)
 
 // ---- save / cancel ----
 function cleaned() {
@@ -193,13 +195,13 @@ function leave() {
 
       <form class="form" @submit.prevent="save">
         <h2 class="sub">{{ t('edit.person') }}</h2>
-        <label class="f"><span class="lbl">{{ t('field.name') }}<span v-if="ai('name')" class="ai" :title="t('edit.aiLabel')">{{ t('edit.aiBadge') }}</span></span>
-          <input v-model="form.name" class="inp" :class="{ ocr: ai('name') }" autocomplete="off"><span v-if="hint('name')" class="vhint" :class="hint('name').level"><Icon :name="hint('name').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('name')) }}</span></label>
+        <div class="f"><label class="f"><span class="lbl">{{ t('field.name') }}<span v-if="ai('name')" class="ai" :title="t('edit.aiLabel')">{{ t('edit.aiBadge') }}</span></span>
+          <input v-model="form.name" :aria-describedby="desc('name')" class="inp" :class="{ ocr: ai('name') }" autocomplete="off"></label><span v-if="hint('name')" :id="hid('name')" class="vhint" :class="hint('name').level"><Icon :name="hint('name').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('name')) }}</span></div>
         <div class="grid2">
-          <label class="f"><span class="lbl">{{ t('field.nameKana') }}<span v-if="ai('nameKana')" class="ai">{{ t('edit.aiBadge') }}</span></span>
-            <input v-model="form.nameKana" class="inp" :class="{ ocr: ai('nameKana') }" autocomplete="off"><span v-if="hint('nameKana')" class="vhint" :class="hint('nameKana').level"><Icon :name="hint('nameKana').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('nameKana')) }}</span></label>
-          <label class="f"><span class="lbl">{{ t('field.nameLatin') }}<span v-if="ai('nameLatin')" class="ai">{{ t('edit.aiBadge') }}</span></span>
-            <input v-model="form.nameLatin" class="inp" :class="{ ocr: ai('nameLatin') }" autocomplete="off"><span v-if="hint('nameLatin')" class="vhint" :class="hint('nameLatin').level"><Icon :name="hint('nameLatin').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('nameLatin')) }}</span></label>
+          <div class="f"><label class="f"><span class="lbl">{{ t('field.nameKana') }}<span v-if="ai('nameKana')" class="ai">{{ t('edit.aiBadge') }}</span></span>
+            <input v-model="form.nameKana" :aria-describedby="desc('nameKana')" class="inp" :class="{ ocr: ai('nameKana') }" autocomplete="off"></label><span v-if="hint('nameKana')" :id="hid('nameKana')" class="vhint" :class="hint('nameKana').level"><Icon :name="hint('nameKana').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('nameKana')) }}</span></div>
+          <div class="f"><label class="f"><span class="lbl">{{ t('field.nameLatin') }}<span v-if="ai('nameLatin')" class="ai">{{ t('edit.aiBadge') }}</span></span>
+            <input v-model="form.nameLatin" :aria-describedby="desc('nameLatin')" class="inp" :class="{ ocr: ai('nameLatin') }" autocomplete="off"></label><span v-if="hint('nameLatin')" :id="hid('nameLatin')" class="vhint" :class="hint('nameLatin').level"><Icon :name="hint('nameLatin').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('nameLatin')) }}</span></div>
         </div>
 
         <h2 class="sub">{{ t('edit.org') }}</h2>
@@ -232,10 +234,10 @@ function leave() {
 
         <div class="grid2">
           <label class="f"><span class="lbl">{{ t('field.title') }}<span v-if="ai('title')" class="ai">{{ t('edit.aiBadge') }}</span></span>
-            <input v-model="form.title" class="inp" :class="{ ocr: ai('title') }" autocomplete="off"></label>
+            <input v-model="form.title" :aria-describedby="desc('title')" class="inp" :class="{ ocr: ai('title') }" autocomplete="off"></label>
           <label class="f"><span class="lbl">{{ t('field.rank') }}<span v-if="ai('rank')" class="ai">{{ t('edit.aiBadge') }}</span></span>
             <span class="select">
-              <select v-model="form.rank" class="inp" :class="{ ocr: ai('rank') }" @change="rankTouched = true">
+              <select v-model="form.rank" :aria-describedby="desc('rank')" class="inp" :class="{ ocr: ai('rank') }" @change="rankTouched = true">
                 <option :value="null">{{ t('edit.rankUnset') }}</option>
                 <option v-for="n in 7" :key="n" :value="n">{{ rankLabel(n) }}</option>
               </select>
@@ -244,8 +246,8 @@ function leave() {
           </label>
         </div>
         <span v-if="vi" class="hint vi">{{ t('edit.viHint', { vi }) }}</span>
-        <span v-if="hint('title')" class="vhint up" :class="hint('title').level"><Icon :name="hint('title').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('title')) }}</span>
-        <span v-if="hint('rank')" class="vhint up" :class="hint('rank').level"><Icon :name="hint('rank').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('rank')) }}</span>
+        <span v-if="hint('title')" :id="hid('title')" class="vhint up" :class="hint('title').level"><Icon :name="hint('title').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('title')) }}</span>
+        <span v-if="hint('rank')" :id="hid('rank')" class="vhint up" :class="hint('rank').level"><Icon :name="hint('rank').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('rank')) }}</span>
 
         <label class="f"><span class="lbl">{{ t('field.reportsTo') }}</span>
           <span class="select">
@@ -266,26 +268,26 @@ function leave() {
             </select>
             <Icon name="chevronDown" :size="16" class="caret" />
           </span>
-          <input v-model="p.value" class="inp" :class="{ ocr: aiPhone(p) }" type="tel" :aria-label="t(`field.phoneType.${p.type}`)" autocomplete="off">
+          <input v-model="p.value" :aria-describedby="desc('phones', i)" class="inp" :class="{ ocr: aiPhone(p) }" type="tel" :aria-label="t(`field.phoneType.${p.type}`)" autocomplete="off">
           <button type="button" class="x hit" :aria-label="t('common.remove')" @click="form.phones.splice(i, 1)"><Icon name="close" :size="18" /></button>
         </div>
-        <span v-if="hint('phones', i)" class="vhint up" :class="hint('phones', i).level"><Icon :name="hint('phones', i).level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('phones', i)) }}</span>
+        <span v-if="hint('phones', i)" :id="hid('phones', i)" class="vhint up" :class="hint('phones', i).level"><Icon :name="hint('phones', i).level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('phones', i)) }}</span>
         </template>
         <button type="button" class="add hit" @click="form.phones.push({ type: 'mobile', value: '' })">{{ t('edit.addPhone') }}</button>
 
         <div v-for="(e, i) in form.emails" :key="'e' + i" class="f">
           <span v-if="i === 0" class="lbl">{{ t('field.emails') }}<span v-if="form.emails.some(aiEmail)" class="ai">{{ t('edit.aiBadge') }}</span></span>
           <div class="line">
-            <input v-model="form.emails[i]" class="inp" :class="{ ocr: aiEmail(e) }" type="email" :aria-label="t('field.emails')" autocomplete="off">
+            <input v-model="form.emails[i]" :aria-describedby="[desc('emails', i), desc('emails')].filter(Boolean).join(' ') || undefined" class="inp" :class="{ ocr: aiEmail(e) }" type="email" :aria-label="t('field.emails')" autocomplete="off">
             <button type="button" class="x hit" :aria-label="t('common.remove')" @click="form.emails.splice(i, 1)"><Icon name="close" :size="18" /></button>
           </div>
-          <span v-if="hint('emails', i)" class="vhint" :class="hint('emails', i).level"><Icon :name="hint('emails', i).level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('emails', i)) }}</span>
+          <span v-if="hint('emails', i)" :id="hid('emails', i)" class="vhint" :class="hint('emails', i).level"><Icon :name="hint('emails', i).level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('emails', i)) }}</span>
         </div>
-        <span v-if="hint('emails')" class="vhint up" :class="hint('emails').level"><Icon :name="hint('emails').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('emails')) }}</span>
+        <span v-if="hint('emails')" :id="hid('emails')" class="vhint up" :class="hint('emails').level"><Icon :name="hint('emails').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('emails')) }}</span>
         <button type="button" class="add hit" @click="form.emails.push('')">{{ t('edit.addEmail') }}</button>
 
-        <label class="f"><span class="lbl">{{ t('field.address') }}<span v-if="ai('address')" class="ai">{{ t('edit.aiBadge') }}</span></span>
-          <input v-model="form.address" class="inp" :class="{ ocr: ai('address') }" autocomplete="off"><span v-if="hint('address')" class="vhint" :class="hint('address').level"><Icon :name="hint('address').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('address')) }}</span></label>
+        <div class="f"><label class="f"><span class="lbl">{{ t('field.address') }}<span v-if="ai('address')" class="ai">{{ t('edit.aiBadge') }}</span></span>
+          <input v-model="form.address" :aria-describedby="desc('address')" class="inp" :class="{ ocr: ai('address') }" autocomplete="off"></label><span v-if="hint('address')" :id="hid('address')" class="vhint" :class="hint('address').level"><Icon :name="hint('address').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('address')) }}</span></div>
         <label class="f"><span class="lbl">{{ t('field.website') }}<span v-if="ai('website')" class="ai">{{ t('edit.aiBadge') }}</span></span>
           <input v-model="form.website" class="inp" :class="{ ocr: ai('website') }" type="url" autocomplete="off"></label>
 

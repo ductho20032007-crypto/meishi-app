@@ -498,6 +498,10 @@
     "applyFailed": "Couldn't apply the change",
     "textOnly": "Suggestion only — edit the card to use it.",
     "typeChange": "type {from} → {to}",
-    "newTab": "(opens in a new tab)"
+    "newTab": "(opens in a new tab)",
+    "changed": "The card changed — please check again.",
+    "textOnlyStale": "Suggestion only (data changed since the check).",
+    "widthOnly": "full-width → half-width",
+    "companyRecordNote": "This changes the company name as printed on the card. The name shown at the top comes from the company record (edit it in Companies)."
   }
 }
