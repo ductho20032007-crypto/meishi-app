@@ -54,9 +54,34 @@ export function areaForPhone(national, country) {
   return best
 }
 
-// Area named in an address (first matching entry, table order); null when none is recognised.
+// Exact area code ('092') -> area; null when not listed.
+export const areaForCode = (code, country) => AREAS.find(a => (!country || a.country === country) && a.codes.includes(code)) || null
+
+// JP 3-digit codes in the table that share their prefix with 4-digit codes of OTHER areas (022 vs 0223 Iwanuma,
+// 043 vs 0436, 048 vs 0480, 082 vs 0827, 092 vs 0920 Iki). For an unseparated number the code length is unknown,
+// so L5 is skipped for these prefixes.
+export const NESTED_JP = new Set(['022', '043', '048', '082', '092'])
+
+// Area named in an address; null when none is recognised.
+// JP addresses go from large to small (prefecture, city, ward): the EARLIEST match wins (ties: table order).
+// VN addresses go from small to large (street, ward, city) and streets are often named after cities
+// ("Xa lộ Hà Nội, TP. Thủ Đức, TP. Hồ Chí Minh"): the LAST match wins.
 export function areaForAddress(address, country) {
   const s = String(address || '').normalize('NFKC').trim()
   if (!s) return null
-  return AREAS.find(a => (!country || a.country === country) && a.names.some(re => re.test(s))) || null
+  const pick = c => {
+    let best = null, pos = null
+    for (const a of AREAS) {
+      if (a.country !== c) continue
+      for (const re of a.names) {
+        for (const m of s.matchAll(new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`))) {
+          const p = c === 'VN' ? m.index + m[0].length : m.index
+          if (pos === null || (c === 'VN' ? p > pos : p < pos)) { best = a; pos = p }
+        }
+      }
+    }
+    return best
+  }
+  if (country) return pick(country)
+  return pick('JP') || pick('VN')
 }

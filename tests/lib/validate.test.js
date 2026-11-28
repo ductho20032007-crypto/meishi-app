@@ -182,7 +182,8 @@ describe('L4 phones', () => {
     const two = rs => by(rs, 'L4').map(r => r.params.country)
     expect(two(validateLocal(card({ phones: [{ type: 'mobile', value: '+84 912 345 678' }, { type: 'office', value: '0312345678' }] })))).toEqual(['VN', 'VN'])
     expect(lv({ companyRaw: '株式会社ABC' }, '0312345678').params.country).toBe('JP')
-    expect(lv({ name: 'Nguyễn Văn An' }, '0312345678', 'mobile').params.country).toBe('VN')
+    expect(lv({ companyRaw: 'Công ty Cổ phần ABC' }, '0312345678', 'mobile').params.country).toBe('VN')
+    expect(by(validateLocal(card({ name: 'Nguyễn Văn An', phones: [{ type: 'mobile', value: '0312345678' }] })), 'L4')).toEqual([])  // a person's name says nothing about the number
     expect(lv({ website: 'abc.vn' }, '0312345678', 'mobile').params.country).toBe('VN')
     expect(lv({ emails: ['a@abc.co.jp'] }, '0312345678').params.country).toBe('JP')
     expect(lv({}, '090-1234-5678', 'mobile').params.country).toBe('JP')   // 11 digits 090 -> JP mobile

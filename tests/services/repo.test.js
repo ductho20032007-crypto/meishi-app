@@ -516,3 +516,22 @@ describe('local validation (validation.local / ai.stale)', () => {
     expect(inTx).toBeGreaterThan(0)
   })
 })
+
+describe('local validation: review fixes', () => {
+  const AI = { at: 'A', status: 'done', stale: false, results: [] }
+  it('M1: unchanged results keep validation.local and its at; M2: mobile / email local part edits do not stale ai', async () => {
+    let t = 0
+    const db = openDb(`repo-test-m-${Math.random()}`)
+    const sync = { enqueue: vi.fn(async () => {}), push: vi.fn().mockResolvedValue(), getImage: vi.fn(async () => null) }
+    const repo = createRepo({ db, sync, gemini: { extract: vi.fn() }, autoOcr: false, now: () => `T${++t}` })
+    const id = await repo.createCard({ front: blob() })
+    await repo.updateCard(id, { emails: ['taro@abc.co.jp'], phones: [{ type: 'mobile', value: '090-1111-2222' }] })
+    const at = (await db.cards.get(id)).validation.local.at
+    await db.cards.update(id, { validation: { ...(await db.cards.get(id)).validation, ai: AI } })
+    const c = await repo.updateCard(id, { memo: 'x', emails: ['hanako@abc.co.jp'], phones: [{ type: 'mobile', value: '080-3333-4444' }] })
+    expect(c.validation.local.at).not.toBe(at)          // results changed (values in params)
+    const c2 = await repo.updateCard(id, { memo: 'y' })
+    expect(c2.validation.local.at).toBe(c.validation.local.at)
+    expect(c2.validation.ai.stale).toBe(false)
+  })
+})

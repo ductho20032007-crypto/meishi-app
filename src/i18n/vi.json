@@ -382,7 +382,8 @@
       "invalid": "{value} không phải địa chỉ email hợp lệ.",
       "fixable": "{value} không hợp lệ — có thể là {suggestion}.",
       "suspect": "{value} có thể bị đọc nhầm ký tự (0/o, 1/l).",
-      "suspectFix": "{value} có thể bị đọc nhầm — có phải {suggestion}?"
+      "suspectFix": "{value} có thể bị đọc nhầm — có phải {suggestion}?",
+      "idn": "{value} dùng tên miền không phải chữ Latin (tên miền quốc tế hoá) — hãy kiểm tra cách viết."
     },
     "L2": {
       "ok": "Domain {domain} khớp website {website}.",
@@ -400,7 +401,9 @@
       "chars": "{value} chứa ký tự không phải chữ số.",
       "charsFix": "{value} chứa chữ cái — có thể là {suggestion}.",
       "typeMobile": "{value} là số di động ({country}) nhưng không được đánh dấu là di động.",
-      "typeNotMobile": "{value} không phải số di động ({country}) nhưng được đánh dấu là di động."
+      "typeNotMobile": "{value} không phải số di động ({country}) nhưng được đánh dấu là di động.",
+      "combined": "{value} chứa {count} số — hãy lưu thành các số riêng.",
+      "oldArea": "{value} dùng mã vùng cũ — nay là {suggestion}."
     },
     "L5": {
       "ok": "Mã vùng của {value} khớp địa chỉ ({addressArea}).",

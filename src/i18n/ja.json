@@ -382,7 +382,8 @@
       "invalid": "{value} はメールアドレスの形式ではありません。",
       "fixable": "{value} は正しい形式ではありません。{suggestion} の可能性があります。",
       "suspect": "{value} に読み取りミスの可能性があります（0/o、1/l）。",
-      "suspectFix": "{value} は読み取りミスかもしれません。{suggestion} ではありませんか？"
+      "suspectFix": "{value} は読み取りミスかもしれません。{suggestion} ではありませんか？",
+      "idn": "{value} は日本語などのドメイン（国際化ドメイン）です。表記を確認してください。"
     },
     "L2": {
       "ok": "ドメイン {domain} はWebサイト {website} と一致します。",
@@ -400,7 +401,9 @@
       "chars": "{value} に数字以外の文字が含まれています。",
       "charsFix": "{value} に文字が含まれています。{suggestion} の可能性があります。",
       "typeMobile": "{value} は携帯番号（{country}）ですが、携帯として登録されていません。",
-      "typeNotMobile": "{value} は携帯番号（{country}）ではありませんが、携帯として登録されています。"
+      "typeNotMobile": "{value} は携帯番号（{country}）ではありませんが、携帯として登録されています。",
+      "combined": "{value} に {count} 件の番号が含まれています。別々の電話番号として保存してください。",
+      "oldArea": "{value} は旧市外局番です。現在は {suggestion} です。"
     },
     "L5": {
       "ok": "{value} の市外局番は住所（{addressArea}）と一致します。",

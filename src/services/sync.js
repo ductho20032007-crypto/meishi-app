@@ -3,6 +3,7 @@
 // images are last-writer-wins (a local image overwrites the remote one).
 import { utf8ToB64, b64ToUtf8, blobToB64, b64ToBlob } from '../lib/b64.js'
 import { mergeRecords } from '../lib/merge.js'
+import { reconcileValidation } from '../lib/validationState.js'
 
 const tableOf = path => path.startsWith('cards/') ? 'cards' : path.startsWith('companies/') ? 'companies' : null
 const idOf = path => path.split('/').pop().replace(/\.json$/, '')
@@ -15,7 +16,11 @@ const cardIdOfImage = path => IMG.exec(path)?.[1] ?? null
 const imagePaths = id => [`images/${id}-front.jpg`, `images/${id}-back.jpg`]
 // order-independent JSON (for "is this the same record" checks)
 const stable = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x))
-const sameRecord = (a, b) => { const strip = r => ({ ...r, updatedAt: undefined }); return stable(strip(a)) === stable(strip(b)) }
+// validation.local is derived from the other fields (and its `at` is per device): not a real difference
+const sameRecord = (a, b) => {
+  const strip = r => ({ ...r, updatedAt: undefined, validation: r?.validation && typeof r.validation === 'object' ? { ...r.validation, local: undefined } : r?.validation })
+  return stable(strip(a)) === stable(strip(b))
+}
 const repoMissing = e => e?.kind === 'notfound' ? Object.assign(new Error('repository not found'), { kind: 'repomissing', status: 404 }) : e
 
 export function createSync({ db, gh }) {
@@ -194,6 +199,7 @@ export function createSync({ db, gh }) {
       } else if (both) {
         const result = { ...(c.merged || c.local) }
         for (const f of c.fields || []) { if (f in c.remote) result[f] = c.remote[f]; else delete result[f] }
+        if (t === 'cards') { const v = reconcileValidation(c.local, c.remote, result); if (v !== undefined) result.validation = v }
         const same = sameRecord(result, c.remote)
         await db[t].put(same ? c.remote : result)
         await db.files.put({ path, sha: c.remoteSha, base: c.remote })

@@ -382,7 +382,8 @@
       "invalid": "{value} is not a valid email address.",
       "fixable": "{value} is not a valid email address — probably {suggestion}.",
       "suspect": "{value} may contain a misread character (0/o, 1/l).",
-      "suspectFix": "{value} may be misread — did you mean {suggestion}?"
+      "suspectFix": "{value} may be misread — did you mean {suggestion}?",
+      "idn": "{value} uses an internationalised (non-Latin) domain — check it is written exactly as printed."
     },
     "L2": {
       "ok": "Domain {domain} matches the website {website}.",
@@ -400,7 +401,9 @@
       "chars": "{value} contains characters that are not digits.",
       "charsFix": "{value} contains letters — probably {suggestion}.",
       "typeMobile": "{value} is a mobile number ({country}) but is not marked as mobile.",
-      "typeNotMobile": "{value} is not a mobile number ({country}) but is marked as mobile."
+      "typeNotMobile": "{value} is not a mobile number ({country}) but is marked as mobile.",
+      "combined": "{value} contains {count} numbers — save them as separate phones.",
+      "oldArea": "{value} uses an old area code — now {suggestion}."
     },
     "L5": {
       "ok": "Area code of {value} matches the address ({addressArea}).",
