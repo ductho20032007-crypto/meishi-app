@@ -201,3 +201,22 @@ describe('every card field is classified for overwrite / merge', () => {
     expect(unknown).toEqual([])
   })
 })
+
+describe('R1: position unchanged but printed info replaced -> an info career entry keeps it', () => {
+  it('same title, new address + new surname -> one { kind: "info" } entry with the old values', async () => {
+    const s = setup()
+    const o = base({ id: 'o', name: '山田花子', nameKana: 'ヤマダ ハナコ', title: '課長', deptPath: ['営業部'], address: '東京都千代田区1-1' })
+    const nw = base({ id: 'nw', name: '佐藤花子', nameKana: 'サトウ ハナコ', title: '課長', deptPath: ['営業部'], address: '東京都港区2-2', metAt: '2026-11-01' })
+    await seed(s.db, o, { front: 'O-F' }); await seed(s.db, nw, { front: 'N-F' })
+    await s.repo.overwriteCard('o', 'nw')
+    const c = await s.db.cards.get('o')
+    expect(c.career).toEqual([{ kind: 'info', until: '2026-11-01', image: 'images/o-prev-1.jpg',
+      replaced: { name: '山田花子', nameKana: 'ヤマダ ハナコ', address: '東京都千代田区1-1' } }])
+  })
+  it('info entries union by info|until|replaced', async () => {
+    const { unionCareer } = await import('../../src/lib/merge.js')
+    const i1 = { kind: 'info', until: '2026-11-01', image: 'a', replaced: { address: 'X' } }
+    const i2 = { kind: 'info', until: '2026-11-01', image: 'b', replaced: { address: 'Y' } }
+    expect(unionCareer([i1], [{ ...i1, image: 'c' }, i2])).toEqual([i1, i2])
+  })
+})

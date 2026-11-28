@@ -103,7 +103,7 @@ function mobileKeys(card) {
 }
 export const cardMobiles = card => mobileKeys(card).strong
 
-// company keys: a card is same-company with another having its companyId, or — when one side has no companyId —
+// company keys: same company = same companyId, or — when NEITHER card has a companyId (not OCR-assigned yet) —
 // the same normalised printed company name
 const MIN = 2
 const keysOf = c => {
@@ -115,7 +115,7 @@ const keysOf = c => {
     kana: (n => (n.length >= MIN ? n : ''))(normKana(c.nameKana)),
     latin: (n => (n.replace(/\s/g, '').length >= MIN ? n : ''))(normLatin(c.nameLatin)),
     coId: c.companyId ? String(c.companyId) : '',
-    coRaw: c.companyRaw ? normalizeCompany(c.companyRaw) || '' : ''
+    coRaw: !c.companyId && c.companyRaw ? normalizeCompany(c.companyRaw) || '' : ''   // only needed without a companyId
   }
 }
 const hasData = k => !!(k.emails.length || k.mobiles.length || k.weakMobiles.length || k.name || k.kana || k.latin)

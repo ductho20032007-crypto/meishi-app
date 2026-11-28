@@ -609,9 +609,13 @@ function validated(src, rec, t) {
 }
 // old position -> career entry; none when company, department and title did not change (a rescan)
 const samePos = (o, n) => (o.companyId || null) === (n.companyId || null) && sameJson(list(o.deptPath), list(n.deptPath)) && (o.title || '') === (n.title || '')
+// Entries without `kind` are position changes; { kind: 'info', until, image, replaced } keeps printed values that an
+// overwrite replaced while the position stayed the same (nothing on the old card is lost).
 export function careerEntry(o, rec, until, image, replaced = null) {
-  if (!o.companyId && empty(o.deptPath) && !o.title) return null
-  if (samePos(o, rec)) return null
+  const hasReplaced = !!replaced && Object.keys(replaced).length > 0
+  if ((!o.companyId && empty(o.deptPath) && !o.title) || samePos(o, rec)) {
+    return hasReplaced ? { kind: 'info', until, image: image || null, replaced } : null
+  }
   const e = { until, companyId: o.companyId || null, deptPath: list(o.deptPath), title: o.title || '', rank: o.rank ?? null, image: image || null }
   if (replaced && Object.keys(replaced).length) e.replaced = replaced
   return e
@@ -625,7 +629,7 @@ function unionBy(key, ...lists) {
   return out
 }
 // overwritten values that differed (kept in the career entry, so nothing printed on the old card is lost)
-const REPLACED = ['name', 'companyRaw', 'address', 'website']
+const REPLACED = ['name', 'nameKana', 'nameLatin', 'companyRaw', 'address', 'website']
 export function overwriteRecord(o, nw, { t, prevImages = [], careerImage = null, until }) {
   const rec = { ...o }
   for (const k of Object.keys(nw)) if (!SPECIAL.has(k) && !empty(nw[k])) rec[k] = nw[k]
