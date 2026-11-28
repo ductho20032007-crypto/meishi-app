@@ -28,13 +28,13 @@ const filled = v => v != null && v !== '' && v !== false
 // v1.1 duplicate bookkeeping: arrays only ever grow in the app (no unlink), so a sync merge is a plain union
 // (never drops an entry one side still has: previousImages lists image files that must not be orphaned).
 export const UNION_FIELDS = ['notDuplicateOf', 'linkedCards', 'previousImages']
-const careerKey = e => `${e?.until ?? ''}|${e?.title ?? ''}|${Array.isArray(e?.deptPath) ? e.deptPath.join('/') : ''}`
+const careerKey = e => `${e?.until ?? ''}|${e?.companyId ?? ''}|${e?.title ?? ''}|${Array.isArray(e?.deptPath) ? e.deptPath.join('/') : ''}`
 export function unionList(...lists) {
   const out = []
   for (const l of lists) for (const x of Array.isArray(l) ? l : []) if (!out.some(y => eq(x, y))) out.push(x)
   return out
 }
-// career entries: one per until|title|deptPath (first side wins), sorted by until
+// career entries: one per until|companyId|title|deptPath (first side wins), sorted by until
 export function unionCareer(...lists) {
   const m = new Map()
   for (const l of lists) for (const e of Array.isArray(l) ? l : []) if (e && typeof e === 'object' && !m.has(careerKey(e))) m.set(careerKey(e), e)

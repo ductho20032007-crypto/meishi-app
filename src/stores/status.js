@@ -4,6 +4,7 @@ import { liveQuery } from 'dexie'
 import { db } from '../services/db.js'
 import { hasKeys } from '../services/settings.js'
 import { getApp } from '../services/app.js'
+import { outboxProblems } from '../services/sync.js'
 
 export const status = reactive({
   online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
@@ -13,6 +14,9 @@ export const status = reactive({
   outboxCount: 0,
   conflictCount: 0,
   pendingCount: 0,           // cards waiting for OCR
+  erroredCount: 0,           // outbox items whose last upload failed (retried every sync)
+  heldCount: 0,              // outbox items waiting for another item (an image copy, a card in conflict)
+  problems: { errored: [], held: [] },   // sync.outboxProblems(): [{ path, error }] / [{ path, waitingFor }]
   ocr: { runningId: null, queued: [], error: null, aiRunningId: null, aiQueued: [] }  // repo.ocrState (OCR + AI validation queue)
 })
 
@@ -48,11 +52,13 @@ export function startStatus() {
     outbox: await db.outbox.count(),
     conflicts: await db.conflicts.count(),
     pending: await db.cards.where('status').equals('pending').count(),
+    problems: await outboxProblems(db),
     last: (await db.meta.get('lastSyncAt'))?.value ?? null
   })).subscribe({
     next: v => {
       status.outboxCount = v.outbox; status.conflictCount = v.conflicts
       status.pendingCount = v.pending; status.lastSyncAt = v.last
+      status.problems = v.problems; status.erroredCount = v.problems.errored.length; status.heldCount = v.problems.held.length
     },
     error: e => console.error('status liveQuery', e)
   })
@@ -116,4 +122,10 @@ export function resetStatus() {
   status.error = null
   if (!running) status.syncing = false
   try { bindApp() } catch { /* no keys */ }
+}
+
+// "Retry" for uploads that failed: make them ready again, then sync. Never throws.
+export async function retryUploads() {
+  try { await bindApp()?.sync.retryErrored() } catch (e) { console.warn('retryErrored', e?.kind || e) }
+  return syncNow({ ocr: false, force: true })
 }

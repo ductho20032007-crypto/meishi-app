@@ -177,19 +177,11 @@ describe('overwriteCard', () => {
     await repo.overwriteCard('old', 'new')
     expect(await imgText(db, 'images/old-prev-1.jpg')).toBe('OLD-F')
   })
-  it('aborts a running OCR of the new card; the late result is not written', async () => {
-    let release, signal
-    const gate = new Promise(r => { release = r })
-    const { db, repo } = setup({ extract: async (_imgs, o) => { signal = o.signal; await gate; return { name: 'late' } } })
+  it('a new card still waiting for OCR cannot overwrite (kind pending; see repo-dup-safety)', async () => {
+    const { db, repo } = setup()
     await seed(db, OLD, { front: 'OLD-F', back: 'OLD-B' })
     await seed(db, { ...NEW, status: 'pending' }, { front: 'NEW-F' })
-    const job = repo.runOcr('new')
-    await new Promise(r => setTimeout(r, 20))
-    await repo.overwriteCard('old', 'new')
-    expect(signal.aborted).toBe(true)
-    release(); await job; await repo.idle()
-    expect(await db.cards.get('new')).toBeUndefined()
-    expect((await db.cards.get('old')).name).toBe('山田太郎')
+    await expect(repo.overwriteCard('old', 'new')).rejects.toMatchObject({ kind: 'pending' })
   })
   it('v1 cards (no v1.1 fields, no validation) can be overwritten', async () => {
     const { db, repo } = setup()
@@ -226,7 +218,7 @@ describe('mergeCards', () => {
     await seed(db, KEEP, { front: 'K-F', 'prev-1': 'KP' })
     await seed(db, DROP, { front: 'D-F', back: 'D-B' })
     await seed(db, base({ id: 'sub', reportsTo: 'd' }))
-    await repo.mergeCards('k', 'd', { title: 'drop', website: 'keep', emails: 'drop' })
+    await repo.mergeCards('k', 'd', { title: 'drop', website: 'keep', emails: 'drop' }, { keepOldImage: false })
     const c = await db.cards.get('k')
     expect(c).toMatchObject({
       title: '課長', rank: 5, deptPath: ['営業本部'], emails: ['old@abc.jp'], phones: [{ type: 'mobile', value: '090-1' }], address: '東京',
@@ -246,7 +238,7 @@ describe('mergeCards', () => {
   it('keepOldImage: drop front -> images/<keep>-prev-<n>.jpg (put before the delete); unavailable -> abort', async () => {
     const { db, repo } = setup()
     await seed(db, KEEP, { front: 'K-F', 'prev-1': 'KP' })
-    await seed(db, DROP, { back: 'D-B' })   // front missing locally and never synced
+    await seed(db, { ...DROP, hasBack: false }, { back: 'D-B' })   // front missing locally and never synced
     await expect(repo.mergeCards('k', 'd', {}, { keepOldImage: true })).rejects.toMatchObject({ kind: 'image_unavailable' })
     expect(await db.cards.get('d')).toBeTruthy()
     expect(await db.outbox.count()).toBe(0)
@@ -265,7 +257,7 @@ describe('mergeCards', () => {
     const { db, repo } = setup()
     await seed(db, KEEP, { front: 'K-F' })
     await seed(db, { ...DROP, previousImages: ['images/d-prev-1.jpg'] }, { 'prev-1': 'DP' })
-    await repo.mergeCards('k', 'd')
+    await repo.mergeCards('k', 'd', {}, { keepOldImage: false })
     const c = await db.cards.get('k')
     expect(c.previousImages).toEqual(['images/k-prev-1.jpg', 'images/d-prev-1.jpg'])
     expect(await imgText(db, 'images/d-prev-1.jpg')).toBe('DP')
@@ -276,7 +268,7 @@ describe('mergeCards', () => {
     const strip = c => { const { linkedCards, previousImages, notDuplicateOf, career, ...r } = c; return r }
     await seed(db, strip({ ...KEEP, reportsTo: 'd' }), { front: 'K-F' })
     await seed(db, strip(DROP), { front: 'D-F' })
-    await repo.mergeCards('k', 'd', { reportsTo: 'keep' })
+    await repo.mergeCards('k', 'd', { reportsTo: 'keep' }, { keepOldImage: false })
     const c = await db.cards.get('k')
     expect(c.reportsTo).toBe(null)
     expect(c).toMatchObject({ linkedCards: [], notDuplicateOf: [], previousImages: [], career: [] })

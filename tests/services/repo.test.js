@@ -140,8 +140,8 @@ describe('deleteCard', () => {
     expect(await db.cards.get(id)).toBeUndefined()
     expect(await db.images.get(`images/${id}-front.jpg`)).toBeUndefined()
     expect(sync.enqueue).toHaveBeenCalledWith(`cards/${id}.json`, 'delete')
-    expect(sync.enqueue).toHaveBeenCalledWith(`images/${id}-front.jpg`, 'delete')
-    expect(sync.enqueue).toHaveBeenCalledWith(`images/${id}-back.jpg`, 'delete')
+    expect(sync.enqueue).toHaveBeenCalledWith(`images/${id}-front.jpg`, 'delete', { after: [`cards/${id}.json`] })
+    expect(sync.enqueue).toHaveBeenCalledWith(`images/${id}-back.jpg`, 'delete', { after: [`cards/${id}.json`] })
   })
   it('aborts an in-flight OCR and does not resurrect the card', async () => {
     let sig

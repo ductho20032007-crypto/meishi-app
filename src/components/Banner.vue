@@ -3,7 +3,8 @@
 import { computed, ref, watchEffect, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { status } from '../stores/status.js'
+import { status, retryUploads } from '../stores/status.js'
+import { errorKey } from '../i18n/errors.js'
 import Icon from './Icon.vue'
 import ConflictDialog from './ConflictDialog.vue'
 
@@ -19,6 +20,11 @@ const notice = computed(() => {
   if (!status.online) return { id: 'offline', tone: 'soft', icon: 'wifiOff', text: t('banner.offline') }
   if (e) return { id: e, tone: 'soft', icon: 'sync', text: t(`banner.${e === 'ratelimit' || e === 'server' || e === 'network' ? e : 'other'}`) }
   if (status.conflictCount > 0) return { id: 'conflicts', tone: 'warn', icon: 'alert', text: t('banner.conflicts', status.conflictCount) }
+  if (status.erroredCount > 0) {
+    const n = status.erroredCount
+    const reason = t(errorKey(status.problems?.errored?.[0]?.error))
+    return { id: 'uploads', tone: 'warn', icon: 'alert', text: t('banner.uploadErrors', { n, reason }, n), retry: true }
+  }
   return null
 })
 const dismissed = ref(null)
@@ -39,6 +45,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('banner-on'))
     <button v-if="isConflict" type="button" class="msg msg-btn" @click="showConflicts = true">{{ notice.text }}</button>
     <p v-else class="msg">{{ notice.text }}</p>
     <button v-if="isConflict" type="button" class="act" @click="showConflicts = true">{{ t('banner.review') }}</button>
+    <button v-else-if="notice.retry" type="button" class="act" :disabled="status.syncing" @click="retryUploads()">{{ t('banner.retry') }}</button>
     <RouterLink v-else-if="showLink" to="/settings" class="act">{{ t('common.openSettings') }}</RouterLink>
     <button v-if="notice.tone !== 'danger'" type="button" class="x" :aria-label="t('common.dismiss')" @click="dismiss">
       <Icon name="close" :size="18" />

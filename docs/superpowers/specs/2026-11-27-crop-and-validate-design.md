@@ -147,7 +147,13 @@ Không dùng số office/fax (dùng chung cả công ty). Bỏ qua cặp đã đ
 ### Dữ liệu (card)
 `notDuplicateOf: string[]`, `linkedCards: string[]`, `previousImages: string[]`,
 `career: [{ until, companyId, deptPath, title, rank, image }]` (mặc định `[]`).
-Khi xung đột đồng bộ: các mảng này hợp nhất (union; `career` theo khoá `until+title+deptPath`) như `tags`.
+Khi xung đột đồng bộ: các mảng này hợp nhất (union; `career` theo khoá `until+companyId+title+deptPath`) như `tags`.
+**Lưu ý:** union không có xoá — nếu sau này thêm "bỏ liên kết" / "bỏ đánh dấu không trùng" thì cần tombstone (vd `unlinked: [{ id, at }]`), nếu không thiết bị khác sẽ hợp nhất lại mục đã xoá.
+Bổ sung sau review Task 7: chỉ thẻ đã đọc xong (`status: 'done'`, không `rereadFrom`) mới được ghi đè vào / gộp đi (`kind: 'pending'`);
+Ghi đè **hợp nhất** phones/emails (thẻ mới trước, bỏ trùng theo giá trị chuẩn hoá) và lấy deptPath + title cùng nhau từ thẻ mới;
+entry `career` có thêm `replaced: { name?, companyRaw?, address?, website? }` (giá trị cũ bị thay) và không tạo khi công ty/bộ phận/chức danh không đổi;
+Gộp mặc định giữ ảnh cũ (mặt trước **và** sau của thẻ bị gộp → `images/<keepId>-prev-<n>.jpg`).
+Trùng email: không tính địa chỉ chung (info@, sales@ …) và email/di động dùng chung bởi > 5 thẻ; trùng email mà hai họ tên khác nhau → `likely`.
 
 ## 4. Ngoài phạm vi
 Tra cứu thông tin cá nhân; tự sửa dữ liệu; lưu ảnh gốc; crop bằng Gemini; tự gộp trùng không hỏi.

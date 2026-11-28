@@ -11,7 +11,7 @@ import { DEFAULT_MODELS } from '../services/gemini.js'
 import { db } from '../services/db.js'
 import { toCsv } from '../lib/csv.js'
 import { toVCards } from '../lib/vcard.js'
-import { status, syncNow, resetStatus } from '../stores/status.js'
+import { status, syncNow, resetStatus, retryUploads } from '../stores/status.js'
 
 const { t, locale } = useI18n()
 const cfg = getConfig()
@@ -148,6 +148,21 @@ onMounted(() => { test('github'); test('gemini') })
       <div class="kv"><span>{{ t('settings.queue') }}</span><span>{{ status.outboxCount }}</span></div>
       <div v-if="status.conflictCount" class="kv warn"><span>{{ t('settings.conflicts') }}</span><span>{{ status.conflictCount }}</span></div>
       <div v-if="status.pendingCount" class="kv"><span>{{ t('settings.ocr') }}</span><span>{{ status.pendingCount }}</span></div>
+      <template v-if="status.erroredCount">
+        <div class="kv warn"><span>{{ t('settings.uploadErrors') }}</span><span>{{ status.erroredCount }}</span></div>
+        <ul class="stuck">
+          <li v-for="p in status.problems.errored" :key="p.path"><code>{{ p.path }}</code> — {{ t(errorKey(p.error)) }}</li>
+        </ul>
+      </template>
+      <template v-if="status.heldCount">
+        <div class="kv"><span>{{ t('settings.uploadHeld') }}</span><span>{{ status.heldCount }}</span></div>
+        <ul class="stuck">
+          <li v-for="p in status.problems.held" :key="p.path"><code>{{ p.path }}</code> — {{ t('settings.waitingFor', { path: p.waitingFor }) }}</li>
+        </ul>
+      </template>
+      <button v-if="status.erroredCount" type="button" class="btn" :disabled="status.syncing" @click="retryUploads()">
+        <Icon name="sync" :size="16" />{{ t('settings.retry') }}
+      </button>
       <p v-if="syncErr" class="err-line" role="alert"><Icon name="alert" :size="16" />{{ syncErr }}</p>
       <div class="btns">
         <button type="button" class="btn primary grow2" :disabled="status.syncing" @click="syncNow()">
@@ -175,6 +190,8 @@ onMounted(() => { test('github'); test('gemini') })
 </template>
 
 <style scoped>
+.stuck { margin: 4px 0 8px; padding-left: 18px; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+.stuck code { font-size: 11px; }
 .settings { padding-bottom: 32px; }
 .kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; min-height: 28px; }
 .kv span:first-child { color: var(--muted); flex: none; }

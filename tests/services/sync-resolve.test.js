@@ -248,13 +248,13 @@ describe('ordered moves: a delete queued with `after` waits for those puts (v1.1
     expect(gh.files.has('images/b-front.jpg')).toBe(false)
     expect(await db.outbox.count()).toBe(0)
   })
-  it('a later re-enqueue of the delete keeps the dependency only when given again', async () => {
+  it('a later re-enqueue keeps the dependencies of the replaced row (merged)', async () => {
     await db.images.put({ path: 'images/a-prev-1.jpg', blob: blob() })
     await sync.enqueue('images/a-prev-1.jpg')
     await sync.enqueue('images/x.jpg', 'delete', { after: ['images/a-prev-1.jpg'] })
     expect((await db.outbox.where('path').equals('images/x.jpg').first()).after).toEqual(['images/a-prev-1.jpg'])
     await sync.enqueue('images/x.jpg', 'delete')
-    expect((await db.outbox.where('path').equals('images/x.jpg').first()).after).toBeUndefined()
+    expect((await db.outbox.where('path').equals('images/x.jpg').first()).after).toEqual(['images/a-prev-1.jpg'])   // review I1: kept (merged)
   })
 })
 
@@ -303,5 +303,23 @@ describe('ordered overwrite: a put queued with `after` waits too', () => {
     await sync.push()
     expect(gh.files.get('images/a-front.jpg').content).not.toBe('T0xE')
     expect(await db.outbox.count()).toBe(0)
+  })
+})
+
+describe('decision (b): stuck uploads are reported', () => {
+  it('outboxProblems lists errored items (path + kind) and held items; retryErrored re-readies them', async () => {
+    const { outboxProblems } = await import('../../src/services/sync.js')
+    await db.images.put({ path: 'images/a-prev-1.jpg', blob: blob() })
+    await sync.enqueue('images/a-prev-1.jpg')
+    await sync.enqueue('images/a-front.jpg', 'delete', { after: ['images/a-prev-1.jpg'] })
+    const put = gh.putFile
+    gh.putFile = async () => { throw new GitHubError('toolarge', 422, '') }
+    await sync.push()
+    const p = await outboxProblems(db)
+    expect(p.errored).toEqual([{ path: 'images/a-prev-1.jpg', error: 'toolarge' }])
+    expect(p.held.map(h => h.path)).toEqual(['images/a-front.jpg'])
+    await sync.retryErrored()
+    expect((await db.outbox.where('path').equals('images/a-prev-1.jpg').first()).state).toBe('ready')
+    gh.putFile = put
   })
 })

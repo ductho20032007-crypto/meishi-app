@@ -10,6 +10,7 @@ import { withDeptAlias } from '../lib/orgView.js'
 import { withValidation, aiProjection } from '../lib/validationState.js'
 import { hasAiData } from './validateAi.js'
 import { unionList, unionCareer } from '../lib/merge.js'
+import { normMobile } from '../lib/duplicates.js'
 
 const imgPath = (id, side) => `images/${id}-${side}.jpg`
 const cardPath = id => `cards/${id}.json`
@@ -322,10 +323,13 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
       const prev = list(cur.previousImages)
       await db.cards.delete(id)
       await db.images.bulkDelete([imgPath(id, 'front'), imgPath(id, 'back'), ...prev])
+      // every image delete waits for the card delete (conflict -> "keep cloud" must find them all, incl. previous
+      // images named after another card id)
+      const after = { after: [cardPath(id)] }
       await sync.enqueue(cardPath(id), 'delete')
-      await sync.enqueue(imgPath(id, 'front'), 'delete')
-      if (cur.hasBack) await sync.enqueue(imgPath(id, 'back'), 'delete')
-      for (const p of prev) await sync.enqueue(p, 'delete')
+      await sync.enqueue(imgPath(id, 'front'), 'delete', after)
+      if (cur.hasBack) await sync.enqueue(imgPath(id, 'back'), 'delete', after)
+      for (const p of prev) await sync.enqueue(p, 'delete', after)
       return true
     })
     if (removed) push()
@@ -343,6 +347,11 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
     if (!b) throw Object.assign(new Error(`image unavailable: ${path}`), { kind: 'image_unavailable', path })
     return b
   }
+  // only a finished card can be overwritten into / merged away: a card still waiting for OCR (or being re-read) would
+  // bring unread images and lose the result of the read
+  const notReady = c => c.status !== 'done' || !!c.rereadFrom
+  const pendingErr = id => Object.assign(new Error(`card not read yet: ${id}`), { kind: 'pending' })
+  const abortJobs = (...ids) => ids.forEach(id => controllers.get(id)?.abort())
   async function readPair(a, b) {
     if (!a || !b || a === b) throw new Error('two different card ids are required')
     const [ca, cb] = await Promise.all([db.cards.get(a), db.cards.get(b)])
@@ -389,7 +398,6 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   }
   // the removed card (record + front/back) — its previousImages now belong to the kept card and stay
   async function removeMerged(id, card, after) {
-    controllers.get(id)?.abort()
     await db.cards.delete(id)
     await db.images.bulkDelete([imgPath(id, 'front'), imgPath(id, 'back')])
     await sync.enqueue(cardPath(id), 'delete', { after: [after.card] })
@@ -403,13 +411,14 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   // images/<oldId>-prev-<n>.jpg; the new card is removed. The caller decides which card is the old one.
   async function overwriteCard(oldId, newId) {
     const [o0, n0] = await readPair(oldId, newId)
-    controllers.get(newId)?.abort()
+    if (notReady(n0)) throw pendingErr(newId)
     const blobs = {
       oldFront: await blobOf(imgPath(oldId, 'front')), oldBack: o0.hasBack ? await blobOf(imgPath(oldId, 'back')) : null,
       newFront: await blobOf(imgPath(newId, 'front')), newBack: n0.hasBack ? await blobOf(imgPath(newId, 'back')) : null
     }
     const result = await tx(async () => {
       const [o, nw] = await rereadPair(oldId, newId, o0, n0)
+      if (notReady(nw)) throw pendingErr(newId)
       const t = now()
       const [pf, pb] = await prevPaths(oldId, o, o.hasBack ? 2 : 1)
       const copies = o.hasBack ? [pf, pb] : [pf]
@@ -427,7 +436,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
         await sync.enqueue(imgPath(oldId, 'back'), 'delete', { after: copies })
       }
       // 3. the record
-      const rec = overwriteRecord(o, nw, { t, prevImages: copies, career: careerEntry(o, nw.metAt || today(t), pf) })
+      const rec = overwriteRecord(o, nw, { t, prevImages: copies, careerImage: pf, until: nw.metAt || today(t) })
       await db.cards.put(rec)
       await sync.enqueue(cardPath(oldId))
       // 4. the new card goes; links to it now point to the old one
@@ -436,25 +445,26 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
       await repoint(newId, oldId, t)
       return rec
     })
+    abortJobs(oldId, newId)   // after the commit: a failed action leaves running jobs alone
     push()
     return result
   }
 
   // Option 1 "Merge": keepId stays; per field choices[field] = 'keep' | 'drop' (default: keep's value, empty -> drop's);
-  // tags union, memo joined, link / history lists united; keepOldImage -> drop's front kept as images/<keepId>-prev-<n>.jpg.
-  async function mergeCards(keepId, dropId, choices = {}, { keepOldImage = false } = {}) {
+  // tags union, memo joined, link / history lists united; keepOldImage (default) -> drop's front AND back kept as
+  // images/<keepId>-prev-<n>.jpg.
+  async function mergeCards(keepId, dropId, choices = {}, { keepOldImage = true } = {}) {
     const [k0, d0] = await readPair(keepId, dropId)
-    controllers.get(dropId)?.abort()
-    const dropFront = keepOldImage ? await blobOf(imgPath(dropId, 'front')) : null
+    if (notReady(d0)) throw pendingErr(dropId)
+    const dropImgs = keepOldImage ? [await blobOf(imgPath(dropId, 'front')), ...(d0.hasBack ? [await blobOf(imgPath(dropId, 'back'))] : [])] : []
     const result = await tx(async () => {
       const [k, d] = await rereadPair(keepId, dropId, k0, d0)
+      if (notReady(d)) throw pendingErr(dropId)
       const t = now()
-      const copies = []
-      if (keepOldImage) {
-        const [p] = await prevPaths(keepId, k, 1)
-        await db.images.put({ path: p, blob: dropFront })
-        await sync.enqueue(p)
-        copies.push(p)
+      const copies = dropImgs.length ? await prevPaths(keepId, k, dropImgs.length) : []
+      for (let i = 0; i < copies.length; i++) {
+        await db.images.put({ path: copies[i], blob: dropImgs[i] })
+        await sync.enqueue(copies[i])
       }
       const rec = mergeRecord(k, d, choices || {}, { t, prevImages: copies })
       await db.cards.put(rec)
@@ -463,6 +473,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
       await repoint(dropId, keepId, t)
       return rec
     })
+    abortJobs(keepId, dropId)
     push()
     return result
   }
@@ -578,6 +589,10 @@ const OCR_KEYS = ['status', 'ocrBy', 'ocrError', 'rereadFrom']
 // handled explicitly; every other key (printed-card fields, future fields) follows the field rule
 const SPECIAL = new Set(['id', 'createdAt', 'updatedAt', 'validation', 'tags', 'memo', 'career', 'previousImages', 'notDuplicateOf',
   'linkedCards', 'reportsTo', 'hasBack', 'thumb', 'companyId', ...OCR_KEYS])
+// every card field must be in one of these two lists (test): printed fields follow the overwrite / merge field rules
+export const PRINTED_FIELDS = ['name', 'nameKana', 'nameLatin', 'companyRaw', 'deptPath', 'title', 'rank', 'phones', 'emails', 'address', 'website',
+  'ocrSnapshot', 'metAt', 'metPlace']
+export const SPECIAL_FIELDS = [...SPECIAL]
 const MEMO_SEP = '\n—\n'
 export function joinMemo(...memos) {
   const parts = []
@@ -592,19 +607,42 @@ function validated(src, rec, t) {
   if (v) next.validation = v; else delete next.validation
   return withValidation(src, next, t)
 }
-export function careerEntry(o, until, image) {
+// old position -> career entry; none when company, department and title did not change (a rescan)
+const samePos = (o, n) => (o.companyId || null) === (n.companyId || null) && sameJson(list(o.deptPath), list(n.deptPath)) && (o.title || '') === (n.title || '')
+export function careerEntry(o, rec, until, image, replaced = null) {
   if (!o.companyId && empty(o.deptPath) && !o.title) return null
-  return { until, companyId: o.companyId || null, deptPath: list(o.deptPath), title: o.title || '', rank: o.rank ?? null, image: image || null }
+  if (samePos(o, rec)) return null
+  const e = { until, companyId: o.companyId || null, deptPath: list(o.deptPath), title: o.title || '', rank: o.rank ?? null, image: image || null }
+  if (replaced && Object.keys(replaced).length) e.replaced = replaced
+  return e
 }
-export function overwriteRecord(o, nw, { t, prevImages = [], career = null }) {
+// phones / emails of both cards: newer first, deduplicated by normalised value (digits / lowercase), types kept
+const phoneKey = p => { const v = String((p && typeof p === 'object' ? p.value : p) ?? ''); const d = normMobile(v) || v.normalize('NFKC').replace(/\D/g, ''); return d || v.trim() }
+const emailKey = e => String(e ?? '').normalize('NFKC').trim().toLowerCase()
+function unionBy(key, ...lists) {
+  const seen = new Set(), out = []
+  for (const l of lists) for (const x of list(l)) { const k = key(x); if (!k || seen.has(k)) continue; seen.add(k); out.push(x) }
+  return out
+}
+// overwritten values that differed (kept in the career entry, so nothing printed on the old card is lost)
+const REPLACED = ['name', 'companyRaw', 'address', 'website']
+export function overwriteRecord(o, nw, { t, prevImages = [], careerImage = null, until }) {
   const rec = { ...o }
   for (const k of Object.keys(nw)) if (!SPECIAL.has(k) && !empty(nw[k])) rec[k] = nw[k]
-  // a new title without its own rank: rank of the new title
-  if (!empty(nw.title) && nw.rank == null) rec.rank = rankFor(nw.title)
+  // position: department and title move together (a new card printing only one of them is the new position)
+  if (!empty(nw.deptPath) || !empty(nw.title)) {
+    rec.deptPath = list(nw.deptPath); rec.title = nw.title || ''
+    rec.rank = nw.rank ?? rankFor(nw.title || '')
+  }
+  rec.phones = unionBy(phoneKey, nw.phones, o.phones)
+  rec.emails = unionBy(emailKey, nw.emails, o.emails)
   if (nw.status === 'done') for (const k of OCR_KEYS) { if (k in nw) rec[k] = nw[k]; else delete rec[k] }
+  rec.companyId = nw.companyId || o.companyId || null
+  const replaced = {}
+  for (const k of REPLACED) if (!empty(o[k]) && !sameJson(o[k], rec[k])) replaced[k] = o[k]
+  const career = careerEntry(o, rec, until, careerImage, replaced)
   Object.assign(rec, {
     id: o.id, createdAt: o.createdAt, updatedAt: t,
-    companyId: nw.companyId || o.companyId || null,
     tags: unionList(o.tags, nw.tags), memo: joinMemo(o.memo, nw.memo),
     thumb: nw.thumb || o.thumb || '', hasBack: !!nw.hasBack,
     reportsTo: null,   // the new position: boss inferred again by the org chart

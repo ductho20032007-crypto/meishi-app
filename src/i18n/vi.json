@@ -33,7 +33,9 @@
     "ocrAuth": "Key Gemini sai hoặc hết hạn — không đọc được danh thiếp. Hãy quét lại QR cài đặt.",
     "ocrRegion": "Gemini không hỗ trợ khu vực hiện tại — không đọc được danh thiếp.",
     "ocrBadRequest": "Gemini từ chối yêu cầu — tạm thời không đọc được danh thiếp.",
-    "review": "Xem lại"
+    "review": "Xem lại",
+    "uploadErrors": "1 thay đổi chưa tải lên được ({reason}) | {n} thay đổi chưa tải lên được ({reason})",
+    "retry": "Thử lại"
   },
   "errors": {
     "auth": "Key sai hoặc hết hạn",
@@ -51,7 +53,8 @@
     "no_image": "Chưa có ảnh",
     "bad_response": "Gemini không đọc được danh thiếp này",
     "unsupported_image": "Định dạng ảnh không hỗ trợ",
-    "image_unavailable": "Không lấy được ảnh thẻ (đang offline?) — chưa có gì thay đổi"
+    "image_unavailable": "Không lấy được ảnh thẻ (đang offline?) — chưa có gì thay đổi",
+    "missing_local": "Tệp không có trên thiết bị này"
   },
   "setup": {
     "title": "Đang cài đặt",
@@ -109,7 +112,11 @@
     "titlesHint": "Chức danh tiếng Nhật kèm nghĩa tiếng Việt và tiếng Anh",
     "removeConfirmClean": "Xóa key và toàn bộ dữ liệu trên máy này? Mọi thay đổi đã được đồng bộ.",
     "syncFailed": "Kiểm tra kết nối thành công nhưng đồng bộ thất bại: {reason}",
-    "aiPrivacy": "Thông tin công ty trên thẻ (tên công ty, website, domain email, địa chỉ, số văn phòng/fax, phòng ban) được kiểm tra bằng Gemini qua Google Search. Dữ liệu cá nhân — tên, số di động, phần trước @ của email, ghi chú và ảnh — không bao giờ được gửi cho việc kiểm tra này."
+    "aiPrivacy": "Thông tin công ty trên thẻ (tên công ty, website, domain email, địa chỉ, số văn phòng/fax, phòng ban) được kiểm tra bằng Gemini qua Google Search. Dữ liệu cá nhân — tên, số di động, phần trước @ của email, ghi chú và ảnh — không bao giờ được gửi cho việc kiểm tra này.",
+    "uploadErrors": "Chưa tải lên được",
+    "uploadHeld": "Đang chờ mục khác tải lên",
+    "waitingFor": "chờ {path}",
+    "retry": "Thử tải lên lại"
   },
   "field": {
     "name": "Họ tên",

@@ -33,7 +33,9 @@
     "ocrAuth": "The Gemini key is invalid or expired — cards can't be read. Scan the setup QR again.",
     "ocrRegion": "Gemini is not available in your current region — cards can't be read.",
     "ocrBadRequest": "Gemini rejected the request — cards can't be read right now.",
-    "review": "Review"
+    "review": "Review",
+    "uploadErrors": "1 change can't upload ({reason}) | {n} changes can't upload ({reason})",
+    "retry": "Retry"
   },
   "errors": {
     "auth": "Key invalid or expired",
@@ -51,7 +53,8 @@
     "no_image": "Image not available yet",
     "bad_response": "Gemini couldn't read this card",
     "unsupported_image": "Unsupported image format",
-    "image_unavailable": "Card image not available (offline?) — nothing was changed"
+    "image_unavailable": "Card image not available (offline?) — nothing was changed",
+    "missing_local": "File is not on this device"
   },
   "setup": {
     "title": "Setting up",
@@ -109,7 +112,11 @@
     "titlesHint": "Japanese job titles with Vietnamese and English equivalents",
     "removeConfirmClean": "Remove the keys and all local data from this device? Everything is already synced.",
     "syncFailed": "Connection test passed, but sync failed: {reason}",
-    "aiPrivacy": "Company information on a card (company name, website, email domains, address, office/fax numbers, departments) is checked with Gemini using Google Search. Personal data — names, mobile numbers, the part of an email before @, notes and photos — is never sent for this check."
+    "aiPrivacy": "Company information on a card (company name, website, email domains, address, office/fax numbers, departments) is checked with Gemini using Google Search. Personal data — names, mobile numbers, the part of an email before @, notes and photos — is never sent for this check.",
+    "uploadErrors": "Can't upload",
+    "uploadHeld": "Waiting for another upload",
+    "waitingFor": "waits for {path}",
+    "retry": "Retry uploads"
   },
   "field": {
     "name": "Name",
