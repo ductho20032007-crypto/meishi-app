@@ -365,5 +365,66 @@
     "empty": "該当する役職はありません。",
     "clear": "検索をクリア",
     "matches": "{n}件 | {n}件"
+  },
+  "validate": {
+    "check": {
+      "L1": "メール形式",
+      "L2": "メールとWebサイトのドメイン",
+      "L3": "メールのドメイン",
+      "L4": "電話番号",
+      "L5": "市外局番と住所",
+      "L6": "郵便番号",
+      "L7": "役職とランク",
+      "L8": "氏名の表記"
+    },
+    "L1": {
+      "ok": "{value} は正しい形式です。",
+      "invalid": "{value} はメールアドレスの形式ではありません。",
+      "fixable": "{value} は正しい形式ではありません。{suggestion} の可能性があります。",
+      "suspect": "{value} に読み取りミスの可能性があります（0/o、1/l）。",
+      "suspectFix": "{value} は読み取りミスかもしれません。{suggestion} ではありませんか？"
+    },
+    "L2": {
+      "ok": "ドメイン {domain} はWebサイト {website} と一致します。",
+      "mismatch": "ドメイン {domain} はWebサイト {website} と異なります。",
+      "freeMail": "{domain} はフリーメールで、会社のドメイン（{website}）ではありません。"
+    },
+    "L3": {
+      "ok": "すべてのメールが同じドメインです（{domains}）。",
+      "mixed": "メールのドメインが異なります：{domains}"
+    },
+    "L4": {
+      "ok": "{value} は正しい番号です（{country}）。",
+      "digits": "{value} は {count} 桁です。{country} のこの種類の番号は {expected} 桁です。",
+      "prefix": "{value} は {country} の電話番号の形式ではありません。",
+      "chars": "{value} に数字以外の文字が含まれています。",
+      "charsFix": "{value} に文字が含まれています。{suggestion} の可能性があります。",
+      "typeMobile": "{value} は携帯番号（{country}）ですが、携帯として登録されていません。",
+      "typeNotMobile": "{value} は携帯番号（{country}）ではありませんが、携帯として登録されています。"
+    },
+    "L5": {
+      "ok": "{value} の市外局番は住所（{addressArea}）と一致します。",
+      "mismatch": "{value} の市外局番は {phoneArea} ですが、住所は {addressArea} です。"
+    },
+    "L6": {
+      "ok": "郵便番号 {postal} は正しい形式です。",
+      "format": "郵便番号 {postal} は {normalized} と表記してください。",
+      "invalid": "郵便番号 {postal} の桁数が正しくありません。"
+    },
+    "L7": {
+      "ok": "ランク {rank} は役職 {title} と一致します。",
+      "rank": "役職 {title} は通常ランク {expected} です（現在 {rank}）。",
+      "deptOk": "役職に部署名は含まれていません。",
+      "deptInTitle": "役職 {title} に部署名 {dept} が重複しています。"
+    },
+    "L8": {
+      "kanaOk": "よみ {value} はひらがなです。",
+      "kanaKatakana": "よみ {value} はひらがなで入力してください：{suggestion}",
+      "kanaInvalid": "よみ {value} はひらがなのみで入力してください。",
+      "latinOk": "{value} はローマ字のみです。",
+      "latinInvalid": "{value} はローマ字のみで入力してください。",
+      "nameOk": "氏名の形式は正しいです。",
+      "nameChars": "氏名 {value} に数字や記号が含まれています。"
+    }
   }
 }

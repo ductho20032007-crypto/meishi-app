@@ -7,12 +7,24 @@ import { newCardId, newCompanyId, newPlaceholderId } from '../lib/ids.js'
 import { blobToB64 } from '../lib/b64.js'
 import { rankFor } from '../lib/rank.js'
 import { withDeptAlias } from '../lib/orgView.js'
+import { validateLocal } from '../lib/validate.js'
 
 const imgPath = (id, side) => `images/${id}-${side}.jpg`
 const cardPath = id => `cards/${id}.json`
 const companyPath = id => `companies/${id}.json`
 // reported to the UI (banner) and pause the queue; everything else (busy/quota/network/timeout/no_image/...) is retried by processPending
 const FATAL = new Set(['auth', 'region', 'bad_request'])
+// fields the AI validation (A1–A7) looks at: changing one makes an existing AI result stale
+export const AI_FIELDS = ['companyRaw', 'website', 'emails', 'address', 'phones', 'deptPath']
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+// `next` with validation.local recomputed (at = t) and validation.ai kept, flagged stale when an AI field changed vs `prev`.
+// Cards without `validation` (v1 data) simply get one; an `ai` entry is never created or dropped here.
+export function withValidation(prev, next, t) {
+  const v = next.validation && typeof next.validation === 'object' && !Array.isArray(next.validation) ? next.validation : {}
+  const out = { ...v, local: { at: t, results: validateLocal(next) } }
+  if (v.ai && typeof v.ai === 'object' && !v.ai.stale && prev && AI_FIELDS.some(f => !same(prev[f], next[f]))) out.ai = { ...v.ai, stale: true }
+  return { ...next, validation: out }
+}
 
 export function createRepo({ db, sync, gemini, now = () => new Date().toISOString(), autoOcr = true }) {
   const push = () => { try { Promise.resolve(sync.push()).catch(() => {}) } catch { /* ignore */ } }
@@ -79,7 +91,8 @@ export function createRepo({ db, sync, gemini, now = () => new Date().toISOStrin
         if (!c2 || ctl.signal.aborted || c2.status !== 'pending') return false
         // a company the user picked meanwhile wins
         const co = c2.companyId !== cur.companyId ? (c2.companyId || companyId) : companyId
-        await db.cards.put({ ...mergeOcr(c2, ocr), companyId: co || null, updatedAt: now() })
+        const t = now()
+        await db.cards.put(withValidation(c2, { ...mergeOcr(c2, ocr), companyId: co || null, updatedAt: t }, t))
         await sync.enqueue(cardPath(id))
         return true
       })
@@ -152,12 +165,12 @@ export function createRepo({ db, sync, gemini, now = () => new Date().toISOStrin
   async function createCard({ front, back = null, thumb = '', metPlace = '', metAt = '', tags = [], memo = '' }) {
     const id = newCardId()
     const t = now()
-    const card = {
+    const card = withValidation(null, {
       id, status: 'pending', ocrBy: null, ocrError: null,
       name: '', nameKana: '', nameLatin: '', companyId: null, companyRaw: '', deptPath: [], title: '', rank: null, reportsTo: null,
       phones: [], emails: [], address: '', website: '', memo, tags, metAt, metPlace,
       hasBack: !!back, thumb, createdAt: t, updatedAt: t
-    }
+    }, t)
     await tx(async () => {
       await db.images.put({ path: imgPath(id, 'front'), blob: front })
       if (back) await db.images.put({ path: imgPath(id, 'back'), blob: back })
@@ -174,8 +187,10 @@ export function createRepo({ db, sync, gemini, now = () => new Date().toISOStrin
     const next = await tx(async () => {
       const cur = await db.cards.get(id)
       if (!cur) throw new Error(`card not found: ${id}`)
-      const n = { ...cur, ...patch, id, updatedAt: now() }
+      const t = now()
+      let n = { ...cur, ...patch, id, updatedAt: t }
       if (patch.title !== undefined && patch.title !== cur.title && patch.rank === undefined) n.rank = rankFor(patch.title)
+      n = withValidation(cur, n, t)
       await db.cards.put(n)
       await sync.enqueue(cardPath(id))
       return n

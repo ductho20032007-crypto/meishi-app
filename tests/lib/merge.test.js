@@ -46,3 +46,33 @@ describe('mergeRecords (internal fields auto-resolved)', () => {
     expect(mergeRecords(b, { ...b, name: 'L' }, { ...b, name: 'R' }).conflicts).toEqual(['name'])
   })
 })
+
+describe('mergeRecords: validation (app-managed, newer `at` per sub-key)', () => {
+  const b = { id: 'a', name: 'A', updatedAt: '1' }
+  const loc = at => ({ at, results: [{ code: 'L1', at }] })
+  const ai = (at, stale = false) => ({ at, model: 'm', status: 'done', stale, results: [] })
+  it('both sides changed: each of local / ai from the side with the newer at, never a conflict', () => {
+    const r = mergeRecords({ ...b, validation: { local: loc('1') } },
+      { ...b, validation: { local: loc('3'), ai: ai('2') } },
+      { ...b, validation: { local: loc('2'), ai: ai('4') } })
+    expect(r.conflicts).toEqual([])
+    expect(r.merged.validation).toEqual({ local: loc('3'), ai: ai('4') })
+  })
+  it('a missing sub-key loses; missing validation on one side', () => {
+    expect(mergeRecords(null, { ...b, validation: { local: loc('1') } }, { ...b, validation: { ai: ai('0') } }).merged.validation)
+      .toEqual({ local: loc('1'), ai: ai('0') })
+    const r = mergeRecords(null, { ...b }, { ...b, validation: { local: loc('1') } })
+    expect(r.conflicts).toEqual([])
+    expect(r.merged.validation).toEqual({ local: loc('1') })
+    expect(mergeRecords(null, { ...b, validation: { local: loc('1') } }, { ...b }).merged.validation).toEqual({ local: loc('1') })
+  })
+  it('same at: local wins but a stale flag from either side is kept', () => {
+    const r = mergeRecords(null, { ...b, validation: { local: loc('1'), ai: ai('5') } }, { ...b, validation: { local: loc('1'), ai: ai('5', true) } })
+    expect(r.merged.validation.ai.stale).toBe(true)
+  })
+  it('user field conflicts are still reported next to it', () => {
+    const r = mergeRecords(b, { ...b, name: 'L', validation: { local: loc('2') } }, { ...b, name: 'R', validation: { local: loc('3') } })
+    expect(r.conflicts).toEqual(['name'])
+    expect(r.merged.validation).toEqual({ local: loc('3') })
+  })
+})

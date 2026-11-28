@@ -444,3 +444,75 @@ describe('reread', () => {
     expect(gemini.extract).not.toHaveBeenCalled()
   })
 })
+
+describe('local validation (validation.local / ai.stale)', () => {
+  const T = '2026-11-22T00:00:00.000Z'
+  const AI = { at: '2026-11-21T00:00:00.000Z', model: 'gemini-x', status: 'done', error: null, stale: false, results: [{ code: 'A1', field: 'companyRaw', level: 'ok' }] }
+  it('createCard stores validation.local (empty card -> no results)', async () => {
+    const { repo, db } = setup()
+    const id = await repo.createCard({ front: blob() })
+    expect((await db.cards.get(id)).validation).toEqual({ local: { at: T, results: [] } })
+  })
+  it('OCR finalisation computes validation.local in the same write', async () => {
+    const { repo, db, gemini } = setup()
+    gemini.extract.mockResolvedValueOnce({ ...OCR, title: '部長', rank: 5, emails: ['taro@abc,co,jp'], phones: [{ type: 'office', value: '090-1234-5678' }] })
+    const id = await repo.createCard({ front: blob() })
+    await repo.runOcr(id)
+    const c = await db.cards.get(id)
+    expect(c.validation.local.at).toBe(T)
+    const codes = c.validation.local.results.filter(r => r.level !== 'ok').map(r => r.key)
+    expect(codes).toEqual(expect.arrayContaining(['validate.L1.fixable', 'validate.L4.typeMobile']))
+    expect(c.validation.local.results.find(r => r.code === 'L1').suggestion).toBe('taro@abc.co.jp')
+  })
+  it('updateCard recomputes local; company-level edits mark ai stale, others do not; ai is never dropped', async () => {
+    const { repo, db } = setup()
+    const id = await repo.createCard({ front: blob() })
+    await db.cards.update(id, { validation: { local: { at: 'old', results: [] }, ai: AI } })
+    let c = await repo.updateCard(id, { name: '山田 太郎3' })
+    expect(c.validation.ai).toEqual(AI)
+    expect(c.validation.local.at).toBe(T)
+    expect(c.validation.local.results).toEqual([expect.objectContaining({ code: 'L8', field: 'name', level: 'warn' })])
+    for (const [k, v] of [['companyRaw', 'X社'], ['website', 'x.jp'], ['emails', ['a@x.jp']], ['address', '大阪市'], ['phones', [{ type: 'office', value: '06-1234-5678' }]], ['deptPath', ['営業部']]]) {
+      await db.cards.update(id, { validation: { ...c.validation, ai: AI } })
+      c = await repo.updateCard(id, { [k]: v })
+      expect(c.validation.ai).toEqual({ ...AI, stale: true })
+    }
+    await db.cards.update(id, { validation: { ...c.validation, ai: AI } })
+    c = await repo.updateCard(id, { address: '大阪市', memo: 'x', title: '課長' })   // address unchanged
+    expect(c.validation.ai.stale).toBe(false)
+    expect((await db.cards.get(id)).validation.ai).toMatchObject({ results: AI.results })
+  })
+  it('a card without validation (v1 data) gets one on update; no ai is invented', async () => {
+    const { repo, db } = setup()
+    const id = await repo.createCard({ front: blob() })
+    const { validation, ...v1 } = await db.cards.get(id)
+    await db.cards.put(v1)
+    const c = await repo.updateCard(id, { website: 'x.jp' })
+    expect(Object.keys(c.validation)).toEqual(['local'])
+  })
+  it('a re-read that changes company-level fields marks ai stale and keeps it', async () => {
+    const { repo, db, gemini } = setup()
+    const id = await repo.createCard({ front: blob() })
+    await repo.runOcr(id)
+    await db.cards.update(id, { validation: { ...(await db.cards.get(id)).validation, ai: AI } })
+    gemini.extract.mockResolvedValueOnce({ ...OCR, deptPath: ['総務部'] })
+    await repo.reread(id)
+    let c = await db.cards.get(id)
+    expect(c.deptPath).toEqual(['総務部'])
+    expect(c.validation.ai).toEqual({ ...AI, stale: true })
+    await db.cards.update(id, { validation: { ...c.validation, ai: AI } })
+    gemini.extract.mockResolvedValueOnce({ ...OCR, deptPath: ['総務部'] })
+    await repo.reread(id)                       // same OCR result again: nothing company-level changed
+    c = await db.cards.get(id)
+    expect(c.validation.ai).toEqual(AI)
+  })
+  it('validation is written in the same transaction as the card (atomic with the outbox)', async () => {
+    let inTx = 0
+    const { repo, db } = setup({ enqueue: async () => { if (Dexie.currentTransaction) inTx++ } })
+    const id = await repo.createCard({ front: blob() })
+    await repo.runOcr(id)
+    await repo.updateCard(id, { emails: ['a@b.jp'] })
+    expect((await db.cards.get(id)).validation.local.results.length).toBeGreaterThan(0)
+    expect(inTx).toBeGreaterThan(0)
+  })
+})

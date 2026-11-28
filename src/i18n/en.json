@@ -365,5 +365,66 @@
     "empty": "No matching titles.",
     "clear": "Clear search",
     "matches": "1 match | {n} matches"
+  },
+  "validate": {
+    "check": {
+      "L1": "Email format",
+      "L2": "Email domain vs website",
+      "L3": "Email domains",
+      "L4": "Phone number",
+      "L5": "Area code vs address",
+      "L6": "Postal code",
+      "L7": "Title and rank",
+      "L8": "Name spelling"
+    },
+    "L1": {
+      "ok": "{value} looks valid.",
+      "invalid": "{value} is not a valid email address.",
+      "fixable": "{value} is not a valid email address — probably {suggestion}.",
+      "suspect": "{value} may contain a misread character (0/o, 1/l).",
+      "suspectFix": "{value} may be misread — did you mean {suggestion}?"
+    },
+    "L2": {
+      "ok": "Domain {domain} matches the website {website}.",
+      "mismatch": "Domain {domain} differs from the website {website}.",
+      "freeMail": "{domain} is a free mail service, not the company domain ({website})."
+    },
+    "L3": {
+      "ok": "All emails use the same domain ({domains}).",
+      "mixed": "Emails use different domains: {domains}."
+    },
+    "L4": {
+      "ok": "{value} is a valid number ({country}).",
+      "digits": "{value} has {count} digits; {country} numbers like this have {expected}.",
+      "prefix": "{value} does not start like a {country} phone number.",
+      "chars": "{value} contains characters that are not digits.",
+      "charsFix": "{value} contains letters — probably {suggestion}.",
+      "typeMobile": "{value} is a mobile number ({country}) but is not marked as mobile.",
+      "typeNotMobile": "{value} is not a mobile number ({country}) but is marked as mobile."
+    },
+    "L5": {
+      "ok": "Area code of {value} matches the address ({addressArea}).",
+      "mismatch": "Area code of {value} is for {phoneArea}, but the address is in {addressArea}."
+    },
+    "L6": {
+      "ok": "Postal code {postal} is well formed.",
+      "format": "Postal code {postal} should be written {normalized}.",
+      "invalid": "Postal code {postal} has the wrong number of digits."
+    },
+    "L7": {
+      "ok": "Rank {rank} matches the title {title}.",
+      "rank": "The title {title} is usually rank {expected}, not {rank}.",
+      "deptOk": "The title does not repeat the department.",
+      "deptInTitle": "The title {title} repeats the department {dept}."
+    },
+    "L8": {
+      "kanaOk": "Reading {value} is in hiragana.",
+      "kanaKatakana": "Reading {value} should be in hiragana: {suggestion}.",
+      "kanaInvalid": "Reading {value} should contain hiragana only.",
+      "latinOk": "{value} uses Latin letters only.",
+      "latinInvalid": "{value} should contain Latin letters only.",
+      "nameOk": "Name looks valid.",
+      "nameChars": "Name {value} contains digits or symbols."
+    }
   }
 }

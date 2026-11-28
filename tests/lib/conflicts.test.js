@@ -35,3 +35,7 @@ it('hides internal fields, labels and formats ids / rank / aliases', () => {
   expect(formatValue('deptAliases', { '第1営業部': '第一営業部' }, o)).toBe('第1営業部 → 第一営業部')
   expect(formatValue('thumb', 'data:image/jpeg;base64,x', { image: '(ảnh)' })).toBe('(ảnh)')
 })
+
+it('validation never appears in the conflict dialog field list', () => {
+  expect(conflictFields({ fields: ['validation', 'name'], local: {}, remote: {} }).fields).toEqual(['name'])
+})

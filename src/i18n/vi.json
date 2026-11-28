@@ -365,5 +365,66 @@
     "empty": "Không tìm thấy chức danh phù hợp.",
     "clear": "Xóa tìm kiếm",
     "matches": "1 kết quả | {n} kết quả"
+  },
+  "validate": {
+    "check": {
+      "L1": "Định dạng email",
+      "L2": "Domain email và website",
+      "L3": "Domain các email",
+      "L4": "Số điện thoại",
+      "L5": "Mã vùng và địa chỉ",
+      "L6": "Mã bưu chính",
+      "L7": "Chức danh và cấp bậc",
+      "L8": "Cách viết tên"
+    },
+    "L1": {
+      "ok": "{value} hợp lệ.",
+      "invalid": "{value} không phải địa chỉ email hợp lệ.",
+      "fixable": "{value} không hợp lệ — có thể là {suggestion}.",
+      "suspect": "{value} có thể bị đọc nhầm ký tự (0/o, 1/l).",
+      "suspectFix": "{value} có thể bị đọc nhầm — có phải {suggestion}?"
+    },
+    "L2": {
+      "ok": "Domain {domain} khớp website {website}.",
+      "mismatch": "Domain {domain} khác website {website}.",
+      "freeMail": "{domain} là dịch vụ email miễn phí, không phải domain công ty ({website})."
+    },
+    "L3": {
+      "ok": "Các email cùng domain ({domains}).",
+      "mixed": "Các email khác domain: {domains}."
+    },
+    "L4": {
+      "ok": "{value} là số hợp lệ ({country}).",
+      "digits": "{value} có {count} chữ số; số loại này ở {country} có {expected} chữ số.",
+      "prefix": "{value} không có đầu số hợp lệ của {country}.",
+      "chars": "{value} chứa ký tự không phải chữ số.",
+      "charsFix": "{value} chứa chữ cái — có thể là {suggestion}.",
+      "typeMobile": "{value} là số di động ({country}) nhưng không được đánh dấu là di động.",
+      "typeNotMobile": "{value} không phải số di động ({country}) nhưng được đánh dấu là di động."
+    },
+    "L5": {
+      "ok": "Mã vùng của {value} khớp địa chỉ ({addressArea}).",
+      "mismatch": "Mã vùng của {value} thuộc {phoneArea}, nhưng địa chỉ ở {addressArea}."
+    },
+    "L6": {
+      "ok": "Mã bưu chính {postal} đúng định dạng.",
+      "format": "Mã bưu chính {postal} nên viết là {normalized}.",
+      "invalid": "Mã bưu chính {postal} sai số chữ số."
+    },
+    "L7": {
+      "ok": "Cấp {rank} khớp chức danh {title}.",
+      "rank": "Chức danh {title} thường là cấp {expected}, không phải {rank}.",
+      "deptOk": "Chức danh không lặp tên phòng ban.",
+      "deptInTitle": "Chức danh {title} lặp tên phòng ban {dept}."
+    },
+    "L8": {
+      "kanaOk": "Cách đọc {value} là hiragana.",
+      "kanaKatakana": "Cách đọc {value} nên viết bằng hiragana: {suggestion}.",
+      "kanaInvalid": "Cách đọc {value} chỉ nên gồm hiragana.",
+      "latinOk": "{value} chỉ gồm chữ Latin.",
+      "latinInvalid": "{value} chỉ nên gồm chữ Latin.",
+      "nameOk": "Tên hợp lệ.",
+      "nameChars": "Tên {value} chứa chữ số hoặc ký hiệu."
+    }
   }
 }
