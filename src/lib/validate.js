@@ -241,6 +241,41 @@ function splitCombined(p, value, ctx) {
   return out
 }
 
+// Company-level phone numbers that may be sent to the AI validation (privacy filter, spec section 2):
+// each value is parsed / split like L4; a part is kept only when it is explicitly office/fax (or untyped) and its
+// number is not mobile-shaped in the card country (unknown country: not mobile in JP nor VN). Returns the cleaned
+// numbers (labels / annotations removed). Unparseable or foreign (+other) numbers are dropped.
+function mobileShaped(ph, ctx) {
+  const n = ph.national
+  // a 2-digit first group ("03-…", "06-…") is a JP area code; VN mobiles are never written that way
+  const country = ph.intl || ctx || shapeCountry(n) || (/^0\d$/.test(ph.group || '') ? 'JP' : null)
+  if (country) {
+    const r = judge(n, country, null, ph.group)
+    // on a JP card a VN mobile written without JP-style hyphens / parentheses ("0912 345 678") counts as mobile
+    if (r.st === 'ok' || r.st === 'old') return r.mobile || (country === 'JP' && !/[-(]/.test(ph.clean) && judge(n, 'VN', null, ph.group).mobile)
+  }
+  return judge(n, 'JP', null, ph.group).mobile || judge(n, 'VN', null, ph.group).mobile
+}
+export function companyPhones(card) {
+  const phones = Array.isArray(card?.phones) ? card.phones : []
+  const ctx = cardCountry(card, phones.map(p => parsePhone(p?.value)))
+  const out = []
+  for (const p of phones) {
+    const value = str(p?.value).trim()
+    const type = str(p?.type).trim().toLowerCase()
+    if (!value || (type && type !== 'office' && type !== 'fax')) continue
+    const parts = splitCombined(p, value, ctx) || [{ type: type || null, value }]
+    for (const part of parts) {
+      const ph = parsePhone(part.value)
+      const t = ph.label || str(part.type).toLowerCase()
+      if (t === 'mobile' || ph.bad || !ph.national || ph.intl === 'other' || !/^\d{8,}$/.test(ph.national)) continue
+      if (mobileShaped(ph, ctx)) continue
+      out.push(ph.clean)
+    }
+  }
+  return [...new Set(out)]
+}
+
 function checkPhones(card) {
   const out = []
   const phones = Array.isArray(card.phones) ? card.phones : []

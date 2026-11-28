@@ -101,15 +101,16 @@ export function createGemini({ key, model, fetch = globalThis.fetch.bind(globalT
   }
   // Shared plumbing (OCR + AI validation): model fallback list, one retry on busy, timeout, abort.
   // parse(json, model) throws GeminiError('bad_response') for an unusable answer (-> next model).
-  // Resolves { value, model }.
-  async function callGemini({ body, parse, thinking = false, signal }) {
+  // nextOnBadRequest: a 400 bad_request (not auth/region) tries the next model too (AI validation: a model may not
+  // support grounding); the last one is thrown when every model failed. Resolves { value, model }.
+  async function callGemini({ body, parse, thinking = false, signal, nextOnBadRequest = false }) {
     let busy = null, quota = null, last = null
     for (const m of models) {
       try { return { value: parse(await withRetry(m, body, { thinking, signal }), m), model: m } }
       catch (e) {
         if (e.kind === 'busy' || e.kind === 'timeout') busy = e // timeout: next model, never retried on the same one
         else if (e.kind === 'quota') quota = e // quotas are per model: try the next one
-        else if (e.kind !== 'model' && e.kind !== 'bad_response') throw e
+        else if (e.kind !== 'model' && e.kind !== 'bad_response' && !(nextOnBadRequest && e.kind === 'bad_request')) throw e
         last = e
       }
     }

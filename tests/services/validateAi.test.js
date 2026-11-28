@@ -14,7 +14,7 @@ const CARD = {
 const resp = (text, extra = {}) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP', ...extra }] }), { status: 200 })
 const err = (status, message, extra = {}) => new Response(JSON.stringify({ error: { message, ...extra } }), { status })
 const modelOf = c => c[0].match(/models\/([^:]+):/)[1]
-const R = (o = {}) => ({ code: 'A1', field: 'company', level: 'ok', message: 'exists', suggestion: null, sources: [], ...o })
+const R = (o = {}) => ({ code: 'A1', field: 'company', level: 'ok', value: null, message: 'exists', suggestion: null, sources: [], ...o })
 
 describe('buildAiRequest', () => {
   it('contains only company-level data (no person, mobile, email local part, memo, tags, images)', () => {
@@ -67,7 +67,7 @@ describe('sanitizeAiResult', () => {
       ]
     }, [{ web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA', title: 'abc.example.jp' } }, { web: { uri: 'ftp://x' } }, {}])
     expect(out.results).toHaveLength(4)
-    expect(out.results[0]).toEqual({ code: 'A1', field: 'company', level: 'ok', message: 'ok', suggestion: null, sources: [{ title: 'Corp', url: 'https://corp.example.jp/' }] })
+    expect(out.results[0]).toEqual({ code: 'A1', field: 'company', level: 'ok', value: null, message: 'ok', suggestion: null, sources: [{ title: 'Corp', url: 'https://corp.example.jp/' }] })
     expect(out.results[1]).toMatchObject({ code: 'A2', field: 'website', level: 'warn', suggestion: null })
     expect(out.results[1].message).toHaveLength(500)
     expect(out.results[2]).toMatchObject({ suggestion: 'abc.example.jp' })
@@ -92,7 +92,7 @@ describe('sanitizeAiResult', () => {
         groundingMetadata: { groundingChunks: [{ web: { uri: 'https://g.example/1', title: 'G' } }] }
       }]
     }
-    expect(parseAiResponse(json)).toEqual({ results: [R({ sources: [] })], sources: [{ title: 'G', url: 'https://g.example/1' }] })
+    expect(parseAiResponse(json)).toEqual({ results: [R({ sources: [] })], sources: [{ title: 'G', url: 'https://g.example/1' }], hasSearchEntryPoint: false })
     expect(() => parseAiResponse({ candidates: [{ finishReason: 'SAFETY', content: { parts: [{ text: '{}' }] } }] })).toThrow(expect.objectContaining({ kind: 'bad_response' }))
     expect(() => parseAiResponse({ candidates: [] })).toThrow(expect.objectContaining({ kind: 'bad_response' }))
   })
@@ -104,7 +104,7 @@ describe('validateCardAi', () => {
     const fetch = vi.fn().mockResolvedValue(resp(answer, { groundingMetadata: { groundingChunks: [{ web: { uri: 'https://g.example/a', title: 'A' } }] } }))
     const g = createGemini({ key: 'K', model: 'gemini-x', fetch })
     const r = await validateCardAi(g, CARD, { locale: 'ja' })
-    expect(r).toEqual({ model: 'gemini-x', results: [R({ message: '登記あり' })], sources: [{ title: 'A', url: 'https://g.example/a' }] })
+    expect(r).toEqual({ model: 'gemini-x', results: [R({ message: '登記あり' })], sources: [{ title: 'A', url: 'https://g.example/a' }], hasSearchEntryPoint: false })
     const body = JSON.parse(fetch.mock.calls[0][1].body)
     expect(body.tools).toEqual([{ googleSearch: {} }])
     expect(body.generationConfig.responseMimeType).toBe('application/json')
@@ -144,7 +144,7 @@ describe('validateCardAi', () => {
   it('no company-level data -> empty result without calling Gemini', async () => {
     const fetch = vi.fn()
     const g = createGemini({ key: 'K', model: 'gemini-x', fetch })
-    expect(await validateCardAi(g, { name: 'A', phones: [{ type: 'mobile', value: '090-1111-2222' }] }, { locale: 'ja' })).toEqual({ model: null, results: [], sources: [] })
+    expect(await validateCardAi(g, { name: 'A', phones: [{ type: 'mobile', value: '090-1111-2222' }] }, { locale: 'ja' })).toEqual({ model: null, results: [], sources: [], hasSearchEntryPoint: false })
     expect(fetch).not.toHaveBeenCalled()
   })
   it('passes the abort signal through', async () => {

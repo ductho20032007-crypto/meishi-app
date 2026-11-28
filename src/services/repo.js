@@ -15,8 +15,10 @@ const cardPath = id => `cards/${id}.json`
 const companyPath = id => `companies/${id}.json`
 // reported to the UI (banner) and pause the queue; everything else (busy/quota/network/timeout/no_image/...) is retried by processPending
 const FATAL = new Set(['auth', 'region', 'bad_request'])
-// AI validation errors that leave validation.ai pending (retried by processPending); other non-fatal kinds -> status 'error'
+// AI validation: errors that leave validation.ai pending (retried by processPending); only auth/region pause the
+// queue (an AI-only 400 must not stop OCR); every other kind (bad_request, bad_response, model, ...) -> status 'error'
 const AI_RETRY = new Set(['busy', 'quota', 'network', 'timeout'])
+const AI_FATAL = new Set(['auth', 'region'])
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 // validateAi(card, { signal }) -> { model, results, sources } (services/validateAi.js validateCardAi, bound to a locale).
@@ -39,7 +41,8 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   let disposed = false
   let paused = false              // set by a fatal error (auth/region/bad_request) until clearOcrError(); shared by OCR and AI
   const queue = []                // { key, run, resolve, reject }
-  const jobs = new Map()          // 'ocr:id' | 'ai:id' -> promise (queued or running)
+  const jobs = new Map()          // 'ocr:id' (queued or running) | 'ai:id' (queued only) -> promise
+  const recheck = new Set()       // card ids whose running AI check must be followed by another one (Check again)
   const controllers = new Map()   // id -> AbortController (running job of that card)
   let working = null
   function kick() {
@@ -48,6 +51,8 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
       await null
       while (queue.length) {
         const j = queue.shift()
+        // a running AI job no longer absorbs new requests: "Check again" during it queues a fresh run
+        if (j.key.startsWith('ai:') && jobs.get(j.key) === j.tracked) jobs.delete(j.key)
         try { j.resolve(await j.run()) } catch (e) { j.reject(e) }
       }
     })().finally(() => { working = null; if (queue.length) kick() })
@@ -60,6 +65,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
     const firstAi = kind === 'ocr' ? queue.findIndex(j => j.key.startsWith('ai:')) : -1
     if (firstAi >= 0) queue.splice(firstAi, 0, entry); else queue.push(entry)
     const tracked = p.finally(() => { if (jobs.get(key) === tracked) jobs.delete(key) })
+    entry.tracked = tracked
     jobs.set(key, tracked)
     kick()
     return tracked
@@ -146,7 +152,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   // validation.ai = { at, model, status: 'pending'|'done'|'error', error, stale, results, sources }.
   // Pending keeps the previous results (shown while re-checking).
   const pendingAi = (prev, t) => ({
-    model: null, stale: false, results: [], sources: [], ...(prev && typeof prev === 'object' ? prev : {}), at: t, status: 'pending', error: null
+    model: null, results: [], sources: [], ...(prev && typeof prev === 'object' ? prev : {}), at: t, status: 'pending', error: null, stale: false
   })
   // write validation.ai of a card atomically against a fresh read; fn(card, t) -> new ai, or null to skip. Resolves written?
   function writeAi(id, fn) {
@@ -168,28 +174,36 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
     if (disposed || paused) return
     const card = await db.cards.get(id)
     if (disposed || !card || !stillPending(card)) return
+    recheck.delete(id)              // this run answers any earlier "Check again"
     const ctl = new AbortController()
     controllers.set(id, ctl)
     setState({ aiRunningId: id })
     const sent = aiProjection(card)
     try {
-      const r = hasAiData(card) ? await validator(card, { signal: ctl.signal }) : { model: null, results: [], sources: [] }
+      const r = hasAiData(card) ? await validator(card, { signal: ctl.signal }) : { model: null, results: [], sources: [], hasSearchEntryPoint: false }
       if (ctl.signal.aborted) return
-      const saved = await writeAi(id, (c, t) => (ctl.signal.aborted || !stillPending(c) ? null : {
-        at: t, model: r.model ?? null, status: 'done', error: null,
-        stale: !sameJson(aiProjection(c), sent), // the user changed company-level fields meanwhile
-        results: r.results || [], sources: r.sources || []
-      }))
+      let again = false
+      const saved = await writeAi(id, (c, t) => {
+        if (ctl.signal.aborted || !stillPending(c)) return null
+        const changed = !sameJson(aiProjection(c), sent) // the user changed company-level fields meanwhile
+        again = changed || recheck.has(id)
+        // stored now (stale), checked again right after when the data changed or the user asked again
+        return {
+          at: t, model: r.model ?? null, status: again ? 'pending' : 'done', error: null, stale: again,
+          results: r.results || [], sources: r.sources || [], hasSearchEntryPoint: !!r.hasSearchEntryPoint
+        }
+      })
       if (saved) { if (state.error) setState({ error: null }); push() }
+      if (saved && again) { recheck.delete(id); runAi(id).catch(() => {}) }
     } catch (e) {
       if (ctl.signal.aborted) return
       const kind = e?.kind || 'unknown'
-      const status = FATAL.has(kind) || AI_RETRY.has(kind) ? 'pending' : 'error'
+      const status = AI_FATAL.has(kind) || AI_RETRY.has(kind) || recheck.has(id) ? 'pending' : 'error'
       try {
-        const wrote = await writeAi(id, (c, t) => (!stillPending(c) || c.validation.ai.error === kind ? null : { ...c.validation.ai, at: t, status, error: kind }))
+        const wrote = await writeAi(id, (c, t) => (!stillPending(c) || (c.validation.ai.error === kind && status === 'pending') ? null : { ...c.validation.ai, at: t, status, error: kind }))
         if (wrote) push()
       } catch { /* best effort: stays pending */ }
-      if (FATAL.has(kind)) { paused = true; setState({ error: kind }); throw e }
+      if (AI_FATAL.has(kind)) { paused = true; setState({ error: kind }); throw e }
     } finally {
       controllers.delete(id)
       setState({ aiRunningId: null })
@@ -200,6 +214,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   async function validateAi(id) {
     if (disposed || !validator) return
     clearOcrError()
+    if (state.aiRunningId === id) recheck.add(id)
     const ok = await writeAi(id, (c, t) => (c.status !== 'done' ? null : pendingAi(c.validation?.ai, t)))
     if (!ok) return
     push()
@@ -211,7 +226,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   async function processPending() {
     if (disposed || paused) return []
     const pending = await db.cards.where('status').equals('pending').toArray()
-    const aiPending = validator ? (await db.cards.where('status').equals('done').toArray()).filter(stillPending) : []
+    const aiPending = validator ? await db.cards.where('status').equals('done').filter(stillPending).toArray() : []
     const errors = []
     await Promise.all([
       ...pending.map(c => runOcr(c.id).catch(e => { errors.push(e) })),
