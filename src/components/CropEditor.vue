@@ -30,6 +30,7 @@ const dlg = ref(null)
 const stage = ref(null)
 const view = ref(null)
 const loupe = ref(null)
+const doneBtn = ref(null)
 const box = reactive({ w: 0, h: 0 })
 const corners = ref(defaultCorners(W, H))
 const detecting = ref(false)
@@ -37,8 +38,10 @@ const status = ref('')      // i18n key of the hint line
 const busy = ref(false)
 const error = ref('')
 const dragIndex = ref(-1)
-let touched = false
+let touched = false        // the user moved / replaced the quad: a detection result must not overwrite it
+let interacted = false     // any pointer / key input: initial focus is no longer ours to move
 let alive = true
+let closedEmitted = false
 let drag = null
 let runId = 0
 
@@ -46,6 +49,8 @@ const fit = computed(() => fitRect(W, H, box.w, box.h, PAD))
 const screen = computed(() => corners.value.map(p => toScreen(fit.value, p)))
 const ordered = computed(() => orderCorners(corners.value))
 const valid = computed(() => isValidQuad(ordered.value, bounds))
+// aria-labels follow the visual position (the quad may be tilted so handle 0 is no longer top-left)
+const labels = computed(() => corners.value.map(p => 'crop.corner.' + NAMES[Math.max(0, ordered.value.indexOf(p))]))
 const shade = computed(() => {
   const f = fit.value
   const img = `M${f.offsetX} ${f.offsetY}h${f.width}v${f.height}h${-f.width}Z`
@@ -65,7 +70,8 @@ function drawView() {
   const c = view.value
   if (!c || !box.w) return
   const f = fit.value, k = dpr()
-  c.width = Math.max(1, Math.round(f.width * k)); c.height = Math.max(1, Math.round(f.height * k))
+  // never bigger than the source itself (no upscaled backing store)
+  c.width = Math.max(1, Math.min(W, Math.round(f.width * k))); c.height = Math.max(1, Math.min(H, Math.round(f.height * k)))
   const ctx = c.getContext('2d')
   if (!ctx) return
   ctx.imageSmoothingQuality = 'high'
@@ -103,6 +109,8 @@ watch([corners, dragIndex], () => nextTick(drawLoupe))
 // ---- detection ----
 function setCorners(c) { corners.value = c.map(p => [p[0], p[1]]) }
 function apply(r) {
+  // never overwrite the quad while the user drags it, while Done is warping, or after the user changed it
+  if (drag || busy.value || touched) { if (!r || r.unavailable) status.value = 'crop.manual'; return }
   if (!r || r.unavailable) {
     if (!touched) setCorners(defaultCorners(W, H))
     status.value = 'crop.manual'
@@ -126,17 +134,22 @@ async function runAuto(userAsked) {
     let r
     try { r = await props.detect() } catch (e) { console.warn('detectCard', e); r = { unavailable: true } }
     if (!alive || id !== runId) return
-    if (!userAsked && touched) { if (r?.unavailable) status.value = 'crop.manual'; return }  // keep the user's quad
-    if (userAsked) touched = false
     apply(r)
-  } finally { if (id === runId) detecting.value = false }
+  } finally {
+    if (id === runId) {
+      detecting.value = false
+      if (!userAsked && !interacted && alive) nextTick(() => { if (!interacted) doneBtn.value?.focus({ preventScroll: true }) })
+    }
+  }
 }
+function auto() { touched = false; runAuto(true) }   // explicit Auto: the result may replace the user's quad
 function full() { runId++; detecting.value = false; touched = true; setCorners(fullCorners(W, H)); status.value = '' }
 
 // ---- handles ----
 function onDown(i, e) {
   if (busy.value || (e.pointerType === 'mouse' && e.button !== 0)) return
   e.preventDefault()
+  touched = true
   try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* synthetic events */ }
   e.currentTarget.focus({ preventScroll: true })
   drag = { i, id: e.pointerId, x: e.clientX, y: e.clientY, start: screen.value[i] }
@@ -165,10 +178,12 @@ function onKey(i, e) {
 // ---- finish ----
 async function done() {
   if (busy.value || !valid.value) return
+  // freeze the quad now: a detection finishing during the frame below must not change what is warped
+  runId++; detecting.value = false
+  const quad = ordered.value.map(p => [p[0], p[1]])
   busy.value = true; error.value = ''
   try {
     await frame()   // let the busy overlay paint before the (synchronous) warp
-    const quad = ordered.value
     const size = targetSize(quad)
     const out = warpCard(canvasToImageData(props.source), quad, size)
     const blob = await imageDataToJpeg(out, 0.85)
@@ -178,7 +193,13 @@ async function done() {
     if (alive) error.value = t('crop.failed')
   } finally { busy.value = false }
 }
-function cancel() { if (!busy.value) emit('cancel') }
+function cancel() { if (!busy.value && !closedEmitted) { closedEmitted = true; emit('cancel') } }
+// the dialog was closed by the platform (e.g. a close request we could not prevent): reopen while warping, else cancel
+function onClose() {
+  if (!alive) return
+  if (busy.value) { try { dlg.value?.showModal() } catch { dlg.value?.setAttribute('open', '') } }
+  else cancel()
+}
 
 // ---- lifecycle ----
 let ro = null
@@ -195,7 +216,11 @@ onMounted(() => {
   measure()
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(measure); ro.observe(stage.value) }
   else window.addEventListener('resize', measure)
-  nextTick(drawView)
+  nextTick(() => {
+    drawView()
+    // start on the first corner handle (keyboard users can adjust right away); Done gets focus once detection settles
+    if (!interacted) stage.value?.querySelector('.handle')?.focus({ preventScroll: true })
+  })
   runAuto(false)
 })
 onBeforeUnmount(() => {
@@ -206,7 +231,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <dialog ref="dlg" class="crop" :aria-label="t('crop.title')" @cancel.prevent="cancel">
+  <dialog ref="dlg" class="crop" :aria-label="t('crop.title')" @cancel.prevent="cancel" @close="onClose"
+    @pointerdown.capture="interacted = true" @keydown.capture="interacted = true">
     <header class="top">
       <h2 class="ttl">{{ t('crop.title') }}</h2>
       <p class="status" role="status" aria-live="polite">
@@ -224,7 +250,7 @@ onBeforeUnmount(() => {
         <polygon :points="poly" fill="none" :stroke="valid ? 'var(--accent-on-dark)' : 'var(--danger-on-dark)'" stroke-width="2" stroke-linejoin="round" />
       </svg>
       <button v-for="(p, i) in screen" :key="NAMES[i]" type="button" class="handle" :class="{ on: dragIndex === i }"
-        :data-corner="NAMES[i]" :aria-label="t('crop.corner.' + NAMES[i])" aria-describedby="crop-keys"
+        :data-corner="NAMES[i]" :aria-label="t(labels[i])" aria-describedby="crop-keys"
         :style="{ left: p[0] + 'px', top: p[1] + 'px' }"
         @pointerdown="onDown(i, $event)" @pointermove="onMove(i, $event)" @pointerup="onUp" @pointercancel="onUp"
         @lostpointercapture="onUp" @keydown="onKey(i, $event)"><span class="dot" /></button>
@@ -237,12 +263,12 @@ onBeforeUnmount(() => {
     <p v-if="error" class="err" role="alert">{{ error }}</p>
     <footer class="bar">
       <div class="row">
-        <button type="button" class="pill" :disabled="busy || detecting" data-act="auto" @click="runAuto(true)">{{ t('crop.auto') }}</button>
+        <button type="button" class="pill" :disabled="busy || detecting" data-act="auto" @click="auto">{{ t('crop.auto') }}</button>
         <button type="button" class="pill" :disabled="busy" data-act="full" @click="full">{{ t('crop.full') }}</button>
       </div>
       <div class="row">
         <button type="button" class="act ghost" :disabled="busy" data-act="cancel" @click="cancel">{{ t('crop.cancel') }}</button>
-        <button type="button" class="act primary" autofocus :disabled="busy || !valid" data-act="done" @click="done">{{ t('crop.done') }}</button>
+        <button ref="doneBtn" type="button" class="act primary" :disabled="busy || !valid" data-act="done" @click="done">{{ t('crop.done') }}</button>
       </div>
     </footer>
   </dialog>
@@ -251,7 +277,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .crop {
   --accent-on-dark: #5B8CFF; --danger-on-dark: #FF6B60;
-  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
+  position: fixed; inset: 0; z-index: 100; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
   padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   background: #0E1014; color: #FFFFFF; display: flex; flex-direction: column; overflow: hidden;
 }

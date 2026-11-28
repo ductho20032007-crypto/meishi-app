@@ -78,16 +78,16 @@ export async function fileToCanvas(file, { maxSide = 2400 } = {}) {
 /** RGBA ImageData of a canvas, downscaled so the long side is at most `maxSide` (e.g. 1000 px for detection). */
 export function canvasToImageData(canvas, { maxSide = Infinity } = {}) {
   const scale = Math.min(1, maxSide / Math.max(canvas.width, canvas.height))
-  let src = canvas
-  if (scale < 1) {
-    src = document.createElement('canvas')
-    src.width = Math.max(1, Math.round(canvas.width * scale))
-    src.height = Math.max(1, Math.round(canvas.height * scale))
-    const c = context(src)
+  if (scale >= 1) return context(canvas).getImageData(0, 0, canvas.width, canvas.height)
+  const tmp = document.createElement('canvas')
+  try {
+    tmp.width = Math.max(1, Math.round(canvas.width * scale))
+    tmp.height = Math.max(1, Math.round(canvas.height * scale))
+    const c = context(tmp)
     c.imageSmoothingQuality = 'high'
-    c.drawImage(canvas, 0, 0, src.width, src.height)
-  }
-  return context(src).getImageData(0, 0, src.width, src.height)
+    c.drawImage(canvas, 0, 0, tmp.width, tmp.height)
+    return c.getImageData(0, 0, tmp.width, tmp.height)
+  } finally { tmp.width = tmp.height = 0 }   // release the backing store right away (iOS canvas memory cap)
 }
 
 /** Decode a file straight to (downscaled) ImageData. */
@@ -98,10 +98,9 @@ export async function fileToImageData(file, { maxSide = 2400 } = {}) {
 /** Encode RGBA pixels ({ data, width, height }) as a JPEG blob (white under transparent pixels). */
 export async function imageDataToJpeg({ data, width, height }, quality = 0.85) {
   const canvas = document.createElement('canvas')
-  canvas.width = width; canvas.height = height
-  const ctx = context(canvas)
-  const img = ctx.createImageData(width, height)
-  img.data.set(data)
-  ctx.putImageData(img, 0, 0)
-  return toBlob(canvas, 'image/jpeg', quality)
+  try {
+    canvas.width = width; canvas.height = height
+    context(canvas).putImageData(new ImageData(data, width, height), 0, 0)   // wraps the buffer, no copy
+    return await toBlob(canvas, 'image/jpeg', quality)
+  } finally { canvas.width = canvas.height = 0 }
 }

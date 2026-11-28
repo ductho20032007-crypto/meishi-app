@@ -58,7 +58,10 @@ function onFile(e) {
 // picked photo → source canvas (≤ 2400 px, orientation applied) → CropEditor (detects on a ≤ 1000 px copy) → cropped JPEG
 const CV_WAIT_MS = 8000
 const DETECT_SIDE = 1000
-const crop = shallowRef(null)   // { side, source: canvas, detect }
+const crop = shallowRef(null)   // { id, side, source: canvas, detect }
+let cropSeq = 0
+const retakeBtn = ref(null)
+const shootBtn = ref(null)
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)))
 function withTimeout(p, ms) {
   let timer
@@ -66,15 +69,20 @@ function withTimeout(p, ms) {
 }
 function makeDetector(canvas) {
   let small = null
-  return async () => {
+  let aborted = false   // set when the editor closes: the canvas is zeroed, never read it again
+  const detect = async () => {
+    if (aborted) return { aborted: true }
     let cv
-    try { cv = await withTimeout(loadCv(), CV_WAIT_MS) } catch { return { unavailable: true } }   // manual crop only
+    try { cv = await withTimeout(loadCv(), CV_WAIT_MS) } catch { return aborted ? { aborted: true } : { unavailable: true } }   // manual crop only
     await nextFrame()
+    if (aborted) return { aborted: true }
     small ||= canvasToImageData(canvas, { maxSide: DETECT_SIDE })
     const r = detectCard(small, cv)
     if (!r.corners) return r
     return { corners: scaleCorners(r.corners, canvas.width / small.width, canvas.height / small.height), confidence: r.confidence }
   }
+  detect.abort = () => { aborted = true; small = null }
+  return detect
 }
 async function startCrop(side, file) {
   preparing.value = true; error.value = ''; note.value = ''
@@ -82,7 +90,7 @@ async function startCrop(side, file) {
     await nextFrame()   // paint "Preparing image…" before decoding
     const source = await fileToCanvas(file)
     if (!alive) return
-    crop.value = { side, source: markRaw(source), detect: makeDetector(source) }
+    crop.value = { id: ++cropSeq, side, source: markRaw(source), detect: makeDetector(source) }
   } catch (e) {
     if (!alive) return
     error.value = e?.kind === 'unsupported_image' ? t('capture.unsupported') : t('capture.failed')
@@ -91,7 +99,11 @@ async function startCrop(side, file) {
 function closeCrop() {
   const c = crop.value
   crop.value = null
-  if (c) { c.source.width = 0; c.source.height = 0 }   // free the bitmap memory
+  if (!c) return
+  c.detect.abort()
+  c.source.width = 0; c.source.height = 0   // free the bitmap memory
+  // focus back on the capture stage (the editor's dialog took it)
+  nextTick(() => { if (alive) (retakeBtn.value || shootBtn.value)?.focus({ preventScroll: true }) })
 }
 function onCropDone({ blob }) {
   const side = crop.value?.side
@@ -172,7 +184,7 @@ onBeforeUnmount(() => { alive = false; clearImages(); closeCrop() })
     <input ref="input" type="file" accept="image/*" capture="environment" class="visually-hidden" tabindex="-1" aria-hidden="true" @change="onFile">
 
     <section class="stage">
-      <button v-if="!shown" type="button" class="shoot" :disabled="preparing" @click="openCamera('front')">
+      <button v-if="!shown" ref="shootBtn" type="button" class="shoot" :disabled="preparing" @click="openCamera('front')">
         <Icon name="camera" :size="40" />
         <span class="shoot-t">{{ preparing ? t('capture.preparing') : t('capture.take') }}</span>
         <span class="shoot-h">{{ t('capture.takeHint') }}</span>
@@ -181,7 +193,7 @@ onBeforeUnmount(() => { alive = false; clearImages(); closeCrop() })
         <img :src="shown.url" :alt="current === 'back' ? t('capture.backSide') : t('capture.front')" class="photo">
         <div class="tools">
           <button type="button" class="tool hit" :disabled="preparing" @click="rotate"><Icon name="rotate" :size="18" />{{ t('capture.rotate') }}</button>
-          <button type="button" class="tool hit" :disabled="preparing" @click="openCamera(current)"><Icon name="camera" :size="18" />{{ t('capture.retake') }}</button>
+          <button ref="retakeBtn" type="button" class="tool hit" :disabled="preparing" @click="openCamera(current)"><Icon name="camera" :size="18" />{{ t('capture.retake') }}</button>
           <button v-if="current === 'back'" type="button" class="tool hit" @click="removeBack"><Icon name="trash" :size="18" />{{ t('capture.removeBack') }}</button>
         </div>
       </template>
@@ -224,7 +236,7 @@ onBeforeUnmount(() => { alive = false; clearImages(); closeCrop() })
         <textarea v-model="form.memo" rows="3" class="inp area" /></label>
     </form>
 
-    <CropEditor v-if="crop" :source="crop.source" :detect="crop.detect" @done="onCropDone" @cancel="closeCrop" />
+    <CropEditor v-if="crop" :key="crop.id" :source="crop.source" :detect="crop.detect" @done="onCropDone" @cancel="closeCrop" />
 
     <footer class="foot">
       <button type="button" class="big" :disabled="saving || preparing" @click="save(false)">{{ t('capture.saveRead') }}</button>
