@@ -107,7 +107,8 @@
     "titlesLink": "Title dictionary",
     "titlesHint": "Japanese job titles with Vietnamese and English equivalents",
     "removeConfirmClean": "Remove the keys and all local data from this device? Everything is already synced.",
-    "syncFailed": "Connection test passed, but sync failed: {reason}"
+    "syncFailed": "Connection test passed, but sync failed: {reason}",
+    "aiPrivacy": "Company information on a card (company name, website, email domains, address, office/fax numbers, departments) is checked with Gemini using Google Search. Personal data — names, mobile numbers, the part of an email before @, notes and photos — is never sent for this check."
   },
   "field": {
     "name": "Name",
@@ -170,7 +171,10 @@
     "clear": "Clear search and filters",
     "pull": "Pull to sync",
     "release": "Release to sync",
-    "filters": "Filters"
+    "filters": "Filters",
+    "needsCheck": "Needs check",
+    "badgeError": "Has errors",
+    "badgeWarn": "Has warnings"
   },
   "capture": {
     "title": "Add card",
@@ -457,7 +461,43 @@
         "bad_response": "The AI answer could not be read",
         "model": "No Gemini model available",
         "other": "AI check failed"
-      }
-    }
+      },
+      "never": "Not checked by AI yet.",
+      "failed": "AI check failed: {reason}",
+      "staleShort": "Data changed since the AI check",
+      "searchSuggestions": "Google Search suggestions"
+    },
+    "country": {
+      "JP": "Japan",
+      "VN": "Vietnam"
+    },
+    "panel": {
+      "title": "Checks",
+      "allOk": "No problems found",
+      "notChecked": "Nothing to check yet.",
+      "open": "Show checks for {field}"
+    },
+    "summary": {
+      "errors": "1 error | {n} errors",
+      "warnings": "1 warning | {n} warnings"
+    },
+    "level": {
+      "ok": "OK",
+      "warn": "Warning",
+      "error": "Error",
+      "unknown": "Not enough information"
+    },
+    "iconLabel": "{level}: {field} — show checks",
+    "local": "On-device checks",
+    "none": "No checks for this field.",
+    "suggestion": "Suggestion",
+    "apply": "Apply",
+    "applyTitle": "Apply this change?",
+    "applyConfirm": "Apply",
+    "applied": "Change applied",
+    "applyFailed": "Couldn't apply the change",
+    "textOnly": "Suggestion only — edit the card to use it.",
+    "typeChange": "type {from} → {to}",
+    "newTab": "(opens in a new tab)"
   }
 }

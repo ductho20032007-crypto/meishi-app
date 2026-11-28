@@ -84,7 +84,8 @@ Lỗi dùng chung phân loại của `gemini.js` (busy/quota → để lại ch�
   "local": { "at": "ISO", "results": [ { "code": "L2", "field": "emails", "level": "warn", "message": "...", "suggestion": null } ] },
   "ai": { "at": "ISO", "model": "gemini-…", "status": "done|pending|error", "error": null, "stale": false,
           "results": [ { "code": "A4", "field": "address", "level": "ok|warn|error|unknown", "message": "...",
-                          "suggestion": "...|null", "sources": [ { "title": "...", "url": "https://..." } ] } ] }
+                          "suggestion": "...|null", "value": "...|null", "sources": [ { "title": "...", "url": "https://..." } ] } ],
+          "sources": [ ... ], "hasSearchEntryPoint": true, "searchEntryPoint": "<HTML Google Search Suggestions>|null" }
 }
 ```
 - `level`: `ok` ✅ · `warn` ⚠️ · `error` ❌ · `unknown` (không đủ thông tin, không hiển thị như lỗi).
@@ -94,9 +95,20 @@ Lỗi dùng chung phân loại của `gemini.js` (busy/quota → để lại ch�
 ### Giao diện
 - ③ Chi tiết: khối **"Kiểm tra"** dưới tên: tóm tắt (vd "1 lỗi · 2 cảnh báo · kiểm tra AI 27/11 22:10"), trạng thái đang kiểm tra / cũ (stale), nút **Kiểm tra lại**.
   Mỗi dòng trường có biểu tượng mức; chạm → sheet: thông điệp, gợi ý + nút **Áp dụng** (→ `updateCard`), link nguồn.
-- ① Danh sách: huy hiệu ❌/⚠️ nhỏ trên dòng thẻ có lỗi/cảnh báo.
-- ④ Sửa: dòng cảnh báo ngắn dưới trường có `warn`/`error`.
-- ⑦ Cài đặt: cập nhật ghi chú quyền riêng tư (thông tin công ty được tra cứu qua Google Search).
+  - Kết quả L luôn tính **trực tiếp** `validateLocal(card)` khi hiển thị (bản lưu có thể chậm sau đồng bộ). Đếm/biểu tượng: L + A **không stale**
+    (`unknown` không tính là vấn đề); sheet hiện cả A stale kèm ghi chú.
+  - Áp dụng (có xác nhận cũ → mới, rồi toast): L — trường đơn `card[field] = suggestion`, mảng có `index` → thay phần tử (số điện thoại = object,
+    gợi ý là MẢNG → thay phần tử đó bằng các phần tử của mảng), L7 → `rank`. A — company → `companyRaw`, website, address: thay trực tiếp;
+    emails/phones/deptPath chỉ khi `value` khớp một phần tử: emails → đổi **domain** của mọi email có domain = `value` (giữ phần trước @),
+    phones → phần tử có số đã làm sạch = `value`, deptPath → cấp bằng `value`; còn lại chỉ hiện gợi ý dạng chữ.
+  - Văn bản AI (message/suggestion/title) là dữ liệu không tin cậy: chỉ hiển thị dạng text; link chỉ https, `target="_blank" rel="noopener noreferrer"`.
+  - **Google Search Suggestions** (điều khoản grounding của Google bắt buộc hiển thị): `validation.ai.searchEntryPoint` = `renderedContent`
+    (tối đa 32 KB UTF-8, lớn hơn → bỏ, `hasSearchEntryPoint` vẫn true), hiển thị trong khối Kiểm tra và trong sheet có kết quả AI, bên trong
+    `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc>` (KHÔNG allow-scripts / allow-same-origin; thêm `<base target="_blank">`
+    và CSP `script-src 'none'`), cao cố định 120px, nhãn "Google Search suggestions".
+- ① Danh sách: huy hiệu ❌/⚠️ nhỏ trên dòng thẻ có lỗi/cảnh báo (L trực tiếp + A không stale, nhớ theo `updatedAt`); chip lọc **"Cần kiểm tra (n)"**.
+- ④ Sửa: dòng cảnh báo ngắn dưới trường có `warn`/`error` (L tính trực tiếp trên form; chỉ chữ, không có nút Áp dụng).
+- ⑦ Cài đặt: cập nhật ghi chú quyền riêng tư (thông tin công ty — tên, website, domain email, địa chỉ, số văn phòng/fax, phòng ban — được kiểm tra bằng Gemini qua Google Search; dữ liệu cá nhân không gửi).
 
 ## 3. Phát hiện danh thiếp trùng
 

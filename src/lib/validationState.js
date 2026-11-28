@@ -13,7 +13,7 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 // email domain: NFKC + lowercase, text after the last '@' up to whitespace > ) , ; — kept only when well formed
 // (never repaired), so nothing written after the address (a name, a mobile number) can reach the AI request.
 const DOMAIN_RE = /^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,62})\.)+[\p{L}]{2,63}$/u
-function emailDomain(e) {
+export function emailDomain(e) {
   const s = str(e).normalize('NFKC').toLowerCase()
   const i = s.lastIndexOf('@')
   if (i < 0) return ''

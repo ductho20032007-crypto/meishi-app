@@ -12,6 +12,8 @@ import { RANK_LABELS } from '../data/titles.js'
 import { buildOrg } from '../lib/orgChart.js'
 import { cardTags } from '../lib/listing.js'
 import { aiFilled, aiItem, aiCompany, diffPatch } from '../lib/aiFields.js'
+import { validateLocal } from '../lib/validate.js'
+import { hintsByField, entryText } from '../lib/validationView.js'
 
 const props = defineProps({ id: { type: String, required: true } })
 const { t, locale } = useI18n()
@@ -114,6 +116,15 @@ const aiCo = computed(() => !!original.value && aiCompany(original.value, select
 const anyAi = computed(() => original.value?.ocrBy === 'gemini' && (aiCo.value || form.phones.some(aiPhone) || form.emails.some(aiEmail) ||
   ['name', 'nameKana', 'nameLatin', 'deptPath', 'title', 'rank', 'address', 'website'].some(ai)))
 
+// ---- validation hints (live local checks of the form; text only, no Apply here) ----
+const formCard = computed(() => ({
+  ...(original.value || {}), ...form, deptPath: form.deptPath.map(x => x.trim()).filter(Boolean),
+  phones: form.phones.map(p => ({ type: p.type, value: p.value })), emails: [...form.emails]
+}))
+const hints = computed(() => (original.value ? hintsByField(validateLocal(formCard.value)) : {}))
+const hint = (field, i) => hints.value[i === undefined ? field : `${field}:${i}`] || null
+const hintText = r => entryText({ ...r, src: 'local' }, t, locale.value)
+
 // ---- save / cancel ----
 function cleaned() {
   const s = v => (typeof v === 'string' ? v.trim() : v)
@@ -183,12 +194,12 @@ function leave() {
       <form class="form" @submit.prevent="save">
         <h2 class="sub">{{ t('edit.person') }}</h2>
         <label class="f"><span class="lbl">{{ t('field.name') }}<span v-if="ai('name')" class="ai" :title="t('edit.aiLabel')">{{ t('edit.aiBadge') }}</span></span>
-          <input v-model="form.name" class="inp" :class="{ ocr: ai('name') }" autocomplete="off"></label>
+          <input v-model="form.name" class="inp" :class="{ ocr: ai('name') }" autocomplete="off"><span v-if="hint('name')" class="vhint" :class="hint('name').level"><Icon :name="hint('name').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('name')) }}</span></label>
         <div class="grid2">
           <label class="f"><span class="lbl">{{ t('field.nameKana') }}<span v-if="ai('nameKana')" class="ai">{{ t('edit.aiBadge') }}</span></span>
-            <input v-model="form.nameKana" class="inp" :class="{ ocr: ai('nameKana') }" autocomplete="off"></label>
+            <input v-model="form.nameKana" class="inp" :class="{ ocr: ai('nameKana') }" autocomplete="off"><span v-if="hint('nameKana')" class="vhint" :class="hint('nameKana').level"><Icon :name="hint('nameKana').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('nameKana')) }}</span></label>
           <label class="f"><span class="lbl">{{ t('field.nameLatin') }}<span v-if="ai('nameLatin')" class="ai">{{ t('edit.aiBadge') }}</span></span>
-            <input v-model="form.nameLatin" class="inp" :class="{ ocr: ai('nameLatin') }" autocomplete="off"></label>
+            <input v-model="form.nameLatin" class="inp" :class="{ ocr: ai('nameLatin') }" autocomplete="off"><span v-if="hint('nameLatin')" class="vhint" :class="hint('nameLatin').level"><Icon :name="hint('nameLatin').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('nameLatin')) }}</span></label>
         </div>
 
         <h2 class="sub">{{ t('edit.org') }}</h2>
@@ -233,6 +244,8 @@ function leave() {
           </label>
         </div>
         <span v-if="vi" class="hint vi">{{ t('edit.viHint', { vi }) }}</span>
+        <span v-if="hint('title')" class="vhint up" :class="hint('title').level"><Icon :name="hint('title').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('title')) }}</span>
+        <span v-if="hint('rank')" class="vhint up" :class="hint('rank').level"><Icon :name="hint('rank').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('rank')) }}</span>
 
         <label class="f"><span class="lbl">{{ t('field.reportsTo') }}</span>
           <span class="select">
@@ -245,7 +258,8 @@ function leave() {
         </label>
 
         <h2 class="sub">{{ t('edit.contact') }}</h2>
-        <div v-for="(p, i) in form.phones" :key="'p' + i" class="line">
+        <template v-for="(p, i) in form.phones" :key="'p' + i">
+        <div class="line">
           <span class="select type">
             <select v-model="p.type" class="inp" :aria-label="t('edit.phoneType')">
               <option v-for="ty in PHONE_TYPES" :key="ty" :value="ty">{{ t(`field.phoneType.${ty}`) }}</option>
@@ -255,6 +269,8 @@ function leave() {
           <input v-model="p.value" class="inp" :class="{ ocr: aiPhone(p) }" type="tel" :aria-label="t(`field.phoneType.${p.type}`)" autocomplete="off">
           <button type="button" class="x hit" :aria-label="t('common.remove')" @click="form.phones.splice(i, 1)"><Icon name="close" :size="18" /></button>
         </div>
+        <span v-if="hint('phones', i)" class="vhint up" :class="hint('phones', i).level"><Icon :name="hint('phones', i).level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('phones', i)) }}</span>
+        </template>
         <button type="button" class="add hit" @click="form.phones.push({ type: 'mobile', value: '' })">{{ t('edit.addPhone') }}</button>
 
         <div v-for="(e, i) in form.emails" :key="'e' + i" class="f">
@@ -263,11 +279,13 @@ function leave() {
             <input v-model="form.emails[i]" class="inp" :class="{ ocr: aiEmail(e) }" type="email" :aria-label="t('field.emails')" autocomplete="off">
             <button type="button" class="x hit" :aria-label="t('common.remove')" @click="form.emails.splice(i, 1)"><Icon name="close" :size="18" /></button>
           </div>
+          <span v-if="hint('emails', i)" class="vhint" :class="hint('emails', i).level"><Icon :name="hint('emails', i).level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('emails', i)) }}</span>
         </div>
+        <span v-if="hint('emails')" class="vhint up" :class="hint('emails').level"><Icon :name="hint('emails').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('emails')) }}</span>
         <button type="button" class="add hit" @click="form.emails.push('')">{{ t('edit.addEmail') }}</button>
 
         <label class="f"><span class="lbl">{{ t('field.address') }}<span v-if="ai('address')" class="ai">{{ t('edit.aiBadge') }}</span></span>
-          <input v-model="form.address" class="inp" :class="{ ocr: ai('address') }" autocomplete="off"></label>
+          <input v-model="form.address" class="inp" :class="{ ocr: ai('address') }" autocomplete="off"><span v-if="hint('address')" class="vhint" :class="hint('address').level"><Icon :name="hint('address').level === 'error' ? 'lvError' : 'lvWarn'" :size="14" />{{ hintText(hint('address')) }}</span></label>
         <label class="f"><span class="lbl">{{ t('field.website') }}<span v-if="ai('website')" class="ai">{{ t('edit.aiBadge') }}</span></span>
           <input v-model="form.website" class="inp" :class="{ ocr: ai('website') }" type="url" autocomplete="off"></label>
 
@@ -342,6 +360,10 @@ function leave() {
 .type select { padding-right: 30px; }
 .x { width: 44px; height: 44px; flex: none; border: 0; background: none; color: var(--muted); display: grid; place-items: center; border-radius: 10px; }
 .add { align-self: flex-start; min-height: 40px; padding: 0 4px; border: 0; background: none; font-size: 14px; font-weight: 600; color: var(--accent); margin-top: -6px; }
+.vhint { display: flex; align-items: flex-start; gap: 5px; font-size: 12px; line-height: 1.4; color: var(--warn-ink); overflow-wrap: anywhere; }
+.vhint :deep(.ico) { margin-top: 1px; }
+.vhint.error { color: var(--danger); }
+.vhint.up { margin-top: -8px; }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .tag { height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 500; }
 .tag.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }

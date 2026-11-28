@@ -107,7 +107,8 @@
     "titlesLink": "役職辞書",
     "titlesHint": "日本語の役職とベトナム語・英語の対応",
     "removeConfirmClean": "この端末からキーとローカルデータをすべて削除しますか？すべて同期済みです。",
-    "syncFailed": "接続テストは成功しましたが、同期に失敗しました：{reason}"
+    "syncFailed": "接続テストは成功しましたが、同期に失敗しました：{reason}",
+    "aiPrivacy": "名刺の会社情報（会社名・ウェブサイト・メールのドメイン・住所・代表/FAX番号・部署）は Gemini と Google 検索でチェックします。氏名・携帯番号・メールの @ より前の部分・メモ・写真などの個人情報は送信しません。"
   },
   "field": {
     "name": "氏名",
@@ -170,7 +171,10 @@
     "clear": "検索と絞り込みをクリア",
     "pull": "引っ張って同期",
     "release": "離して同期",
-    "filters": "絞り込み"
+    "filters": "絞り込み",
+    "needsCheck": "要確認",
+    "badgeError": "エラーあり",
+    "badgeWarn": "警告あり"
   },
   "capture": {
     "title": "名刺を追加",
@@ -457,7 +461,43 @@
         "bad_response": "AI の回答を読み取れませんでした",
         "model": "利用できる Gemini モデルがありません",
         "other": "AIチェックに失敗しました"
-      }
-    }
+      },
+      "never": "まだAIチェックしていません。",
+      "failed": "AIチェックに失敗しました：{reason}",
+      "staleShort": "AIチェック後にデータが変更されました",
+      "searchSuggestions": "Google 検索候補"
+    },
+    "country": {
+      "JP": "日本",
+      "VN": "ベトナム"
+    },
+    "panel": {
+      "title": "チェック",
+      "allOk": "問題は見つかりませんでした",
+      "notChecked": "チェックする項目はまだありません。",
+      "open": "{field}のチェック結果を表示"
+    },
+    "summary": {
+      "errors": "エラー 1 件 | エラー {n} 件",
+      "warnings": "警告 1 件 | 警告 {n} 件"
+    },
+    "level": {
+      "ok": "OK",
+      "warn": "警告",
+      "error": "エラー",
+      "unknown": "情報不足"
+    },
+    "iconLabel": "{level}：{field} — チェック結果を表示",
+    "local": "端末内チェック",
+    "none": "この項目のチェック結果はありません。",
+    "suggestion": "修正案",
+    "apply": "適用",
+    "applyTitle": "この変更を適用しますか？",
+    "applyConfirm": "適用する",
+    "applied": "変更を適用しました",
+    "applyFailed": "変更を適用できませんでした",
+    "textOnly": "参考のみ — 使う場合は名刺を編集してください。",
+    "typeChange": "種別 {from} → {to}",
+    "newTab": "（新しいタブで開きます）"
   }
 }

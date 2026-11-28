@@ -37,8 +37,14 @@ describe('AI validation queue', () => {
     const [card, opts] = validateAi.mock.calls[0]
     expect(card).toMatchObject({ id, companyRaw: 'ABC商事株式会社' })
     expect(opts.signal).toBeInstanceOf(AbortSignal)
-    expect(await ai(db, id)).toEqual({ at: T, model: 'gemini-x', status: 'done', error: null, stale: false, results: RES.results, sources: RES.sources, hasSearchEntryPoint: false })
+    expect(await ai(db, id)).toEqual({ at: T, model: 'gemini-x', status: 'done', error: null, stale: false, results: RES.results, sources: RES.sources, hasSearchEntryPoint: false, searchEntryPoint: null })
     expect(sync.enqueue.mock.calls.filter(c => c[0] === `cards/${id}.json`).length).toBeGreaterThanOrEqual(3)
+  })
+  it('stores the Google Search Suggestions HTML returned by the validator', async () => {
+    const { repo, db } = setup({ autoOcr: true, validate: async () => ({ ...structuredClone(RES), hasSearchEntryPoint: true, searchEntryPoint: '<div class="chip">x</div>' }) })
+    const id = await repo.createCard({ front: blob() })
+    await repo.idle()
+    expect(await ai(db, id)).toMatchObject({ status: 'done', hasSearchEntryPoint: true, searchEntryPoint: '<div class="chip">x</div>' })
   })
   it('OCR finalisation marks ai pending in the same write', async () => {
     const g = gate()

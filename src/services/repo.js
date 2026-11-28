@@ -149,7 +149,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   }
 
   // ---- AI validation (A1-A7) ----
-  // validation.ai = { at, model, status: 'pending'|'done'|'error', error, stale, results, sources }.
+  // validation.ai = { at, model, status: 'pending'|'done'|'error', error, stale, results, sources, hasSearchEntryPoint, searchEntryPoint }.
   // Pending keeps the previous results (shown while re-checking).
   const pendingAi = (prev, t) => ({
     model: null, results: [], sources: [], ...(prev && typeof prev === 'object' ? prev : {}), at: t, status: 'pending', error: null, stale: false
@@ -180,7 +180,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
     setState({ aiRunningId: id })
     const sent = aiProjection(card)
     try {
-      const r = hasAiData(card) ? await validator(card, { signal: ctl.signal }) : { model: null, results: [], sources: [], hasSearchEntryPoint: false }
+      const r = hasAiData(card) ? await validator(card, { signal: ctl.signal }) : { model: null, results: [], sources: [], hasSearchEntryPoint: false, searchEntryPoint: null }
       if (ctl.signal.aborted) return
       let again = false
       const saved = await writeAi(id, (c, t) => {
@@ -191,7 +191,8 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
         again = recheck.has(id)
         return {
           at: t, model: r.model ?? null, status: again ? 'pending' : 'done', error: null, stale: changed || again,
-          results: r.results || [], sources: r.sources || [], hasSearchEntryPoint: !!r.hasSearchEntryPoint
+          results: r.results || [], sources: r.sources || [], hasSearchEntryPoint: !!r.hasSearchEntryPoint,
+          searchEntryPoint: typeof r.searchEntryPoint === 'string' ? r.searchEntryPoint : null
         }
       })
       if (saved) { if (state.error) setState({ error: null }); push() }

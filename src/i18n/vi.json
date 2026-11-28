@@ -107,7 +107,8 @@
     "titlesLink": "Từ điển chức danh",
     "titlesHint": "Chức danh tiếng Nhật kèm nghĩa tiếng Việt và tiếng Anh",
     "removeConfirmClean": "Xóa key và toàn bộ dữ liệu trên máy này? Mọi thay đổi đã được đồng bộ.",
-    "syncFailed": "Kiểm tra kết nối thành công nhưng đồng bộ thất bại: {reason}"
+    "syncFailed": "Kiểm tra kết nối thành công nhưng đồng bộ thất bại: {reason}",
+    "aiPrivacy": "Thông tin công ty trên thẻ (tên công ty, website, domain email, địa chỉ, số văn phòng/fax, phòng ban) được kiểm tra bằng Gemini qua Google Search. Dữ liệu cá nhân — tên, số di động, phần trước @ của email, ghi chú và ảnh — không bao giờ được gửi cho việc kiểm tra này."
   },
   "field": {
     "name": "Họ tên",
@@ -170,7 +171,10 @@
     "clear": "Xóa tìm kiếm và bộ lọc",
     "pull": "Kéo xuống để đồng bộ",
     "release": "Thả ra để đồng bộ",
-    "filters": "Bộ lọc"
+    "filters": "Bộ lọc",
+    "needsCheck": "Cần kiểm tra",
+    "badgeError": "Có lỗi",
+    "badgeWarn": "Có cảnh báo"
   },
   "capture": {
     "title": "Thêm danh thiếp",
@@ -457,7 +461,43 @@
         "bad_response": "Không đọc được câu trả lời của AI",
         "model": "Không có model Gemini khả dụng",
         "other": "Kiểm tra AI thất bại"
-      }
-    }
+      },
+      "never": "Chưa kiểm tra bằng AI.",
+      "failed": "Kiểm tra AI thất bại: {reason}",
+      "staleShort": "Dữ liệu đã thay đổi sau lần kiểm tra AI",
+      "searchSuggestions": "Gợi ý tìm kiếm Google"
+    },
+    "country": {
+      "JP": "Nhật Bản",
+      "VN": "Việt Nam"
+    },
+    "panel": {
+      "title": "Kiểm tra",
+      "allOk": "Không phát hiện vấn đề",
+      "notChecked": "Chưa có gì để kiểm tra.",
+      "open": "Xem kết quả kiểm tra {field}"
+    },
+    "summary": {
+      "errors": "1 lỗi | {n} lỗi",
+      "warnings": "1 cảnh báo | {n} cảnh báo"
+    },
+    "level": {
+      "ok": "OK",
+      "warn": "Cảnh báo",
+      "error": "Lỗi",
+      "unknown": "Không đủ thông tin"
+    },
+    "iconLabel": "{level}: {field} — xem kết quả kiểm tra",
+    "local": "Kiểm tra trên máy",
+    "none": "Không có kết quả kiểm tra cho trường này.",
+    "suggestion": "Gợi ý",
+    "apply": "Áp dụng",
+    "applyTitle": "Áp dụng thay đổi này?",
+    "applyConfirm": "Áp dụng",
+    "applied": "Đã áp dụng thay đổi",
+    "applyFailed": "Không áp dụng được thay đổi",
+    "textOnly": "Chỉ để tham khảo — sửa thẻ nếu muốn dùng.",
+    "typeChange": "loại {from} → {to}",
+    "newTab": "(mở trong tab mới)"
   }
 }

@@ -92,7 +92,7 @@ describe('sanitizeAiResult', () => {
         groundingMetadata: { groundingChunks: [{ web: { uri: 'https://g.example/1', title: 'G' } }] }
       }]
     }
-    expect(parseAiResponse(json)).toEqual({ results: [R({ sources: [] })], sources: [{ title: 'G', url: 'https://g.example/1' }], hasSearchEntryPoint: false })
+    expect(parseAiResponse(json)).toEqual({ results: [R({ sources: [] })], sources: [{ title: 'G', url: 'https://g.example/1' }], hasSearchEntryPoint: false, searchEntryPoint: null })
     expect(() => parseAiResponse({ candidates: [{ finishReason: 'SAFETY', content: { parts: [{ text: '{}' }] } }] })).toThrow(expect.objectContaining({ kind: 'bad_response' }))
     expect(() => parseAiResponse({ candidates: [] })).toThrow(expect.objectContaining({ kind: 'bad_response' }))
   })
@@ -104,7 +104,7 @@ describe('validateCardAi', () => {
     const fetch = vi.fn().mockResolvedValue(resp(answer, { groundingMetadata: { groundingChunks: [{ web: { uri: 'https://g.example/a', title: 'A' } }] } }))
     const g = createGemini({ key: 'K', model: 'gemini-x', fetch })
     const r = await validateCardAi(g, CARD, { locale: 'ja' })
-    expect(r).toEqual({ model: 'gemini-x', results: [R({ message: '登記あり' })], sources: [{ title: 'A', url: 'https://g.example/a' }], hasSearchEntryPoint: false })
+    expect(r).toEqual({ model: 'gemini-x', results: [R({ message: '登記あり' })], sources: [{ title: 'A', url: 'https://g.example/a' }], hasSearchEntryPoint: false, searchEntryPoint: null })
     const body = JSON.parse(fetch.mock.calls[0][1].body)
     expect(body.tools).toEqual([{ googleSearch: {} }])
     expect(body.generationConfig.responseMimeType).toBe('application/json')
@@ -144,7 +144,7 @@ describe('validateCardAi', () => {
   it('no company-level data -> empty result without calling Gemini', async () => {
     const fetch = vi.fn()
     const g = createGemini({ key: 'K', model: 'gemini-x', fetch })
-    expect(await validateCardAi(g, { name: 'A', phones: [{ type: 'mobile', value: '090-1111-2222' }] }, { locale: 'ja' })).toEqual({ model: null, results: [], sources: [], hasSearchEntryPoint: false })
+    expect(await validateCardAi(g, { name: 'A', phones: [{ type: 'mobile', value: '090-1111-2222' }] }, { locale: 'ja' })).toEqual({ model: null, results: [], sources: [], hasSearchEntryPoint: false, searchEntryPoint: null })
     expect(fetch).not.toHaveBeenCalled()
   })
   it('passes the abort signal through', async () => {

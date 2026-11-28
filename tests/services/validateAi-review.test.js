@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { aiProjection } from '../../src/lib/validationState.js'
 import { createGemini } from '../../src/services/gemini.js'
-import { buildAiRequest, sanitizeAiResult, parseAiResponse, extractJson, validateCardAi } from '../../src/services/validateAi.js'
+import { buildAiRequest, sanitizeAiResult, parseAiResponse, extractJson, validateCardAi, searchEntryPointOf, MAX_SEARCH_ENTRY_POINT } from '../../src/services/validateAi.js'
 
 const err = (status, message, extra = {}) => new Response(JSON.stringify({ error: { message, ...extra } }), { status })
 const resp = (text, extra = {}) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP', ...extra }] }), { status: 200 })
@@ -114,12 +114,23 @@ describe('M2 / M7', () => {
     expect(extractJson('{"note":1} then {"results":[1]}')).toEqual({ results: [1] })
     expect(extractJson('{"note":1}')).toEqual({ note: 1 })
   })
-  it('records the presence of a search entry point without storing its HTML', () => {
-    const j = { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"results":[]}' }] }, groundingMetadata: { searchEntryPoint: { renderedContent: '<style>x</style><div>chips</div>' } } }] }
-    const out = parseAiResponse(j)
+  it('keeps the search entry point HTML (Google Search Suggestions) up to 32 KB; larger -> dropped, presence still recorded', () => {
+    const j = html => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"results":[]}' }] }, groundingMetadata: { searchEntryPoint: { renderedContent: html } } }] })
+    const out = parseAiResponse(j('<style>x</style><div>chips</div>'))
     expect(out.hasSearchEntryPoint).toBe(true)
-    expect(JSON.stringify(out)).not.toContain('chips')
-    expect(parseAiResponse({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"results":[]}' }] } }] }).hasSearchEntryPoint).toBe(false)
+    expect(out.searchEntryPoint).toBe('<style>x</style><div>chips</div>')
+    expect(MAX_SEARCH_ENTRY_POINT).toBe(32768)
+    const exact = 'a'.repeat(32768)
+    expect(parseAiResponse(j(exact)).searchEntryPoint).toBe(exact)
+    const big = parseAiResponse(j('a'.repeat(32769)))
+    expect(big.hasSearchEntryPoint).toBe(true)
+    expect(big.searchEntryPoint).toBe(null)
+    // multi-byte: 11000 x 3-byte chars = 33000 bytes > 32 KB although length < 32768
+    expect(parseAiResponse(j('検'.repeat(11000))).searchEntryPoint).toBe(null)
+    expect(searchEntryPointOf({ searchEntryPoint: { renderedContent: 42 } })).toBe(null)
+    const none = parseAiResponse({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"results":[]}' }] } }] })
+    expect(none.hasSearchEntryPoint).toBe(false)
+    expect(none.searchEntryPoint).toBe(null)
   })
 })
 

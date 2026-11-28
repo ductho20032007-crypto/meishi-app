@@ -157,7 +157,17 @@ export function sanitizeAiResult(obj, groundingChunks = [], sent = {}) {
   return { results, sources }
 }
 
-// generateContent JSON -> { results, sources, hasSearchEntryPoint } (the entry point's HTML itself is not kept)
+// Google Search Suggestions (grounding terms: must be shown with grounded results). The HTML is kept as a string
+// (shown only in a sandboxed iframe without scripts); larger than this many UTF-8 bytes -> dropped (null).
+export const MAX_SEARCH_ENTRY_POINT = 32 * 1024
+export function searchEntryPointOf(gm) {
+  const h = gm?.searchEntryPoint?.renderedContent
+  if (typeof h !== 'string' || !h.trim()) return null
+  return new TextEncoder().encode(h).length <= MAX_SEARCH_ENTRY_POINT ? h : null
+}
+
+// generateContent JSON -> { results, sources, hasSearchEntryPoint, searchEntryPoint }
+// hasSearchEntryPoint = Google returned one (even when too large to keep); searchEntryPoint = its HTML or null.
 export function parseAiResponse(json, sent = {}) {
   const c = json?.candidates?.[0]
   const text = (c?.content?.parts || []).filter(p => !p?.thought).map(p => p?.text || '').join('')
@@ -165,14 +175,14 @@ export function parseAiResponse(json, sent = {}) {
   const obj = extractJson(text)
   if (obj == null) throw bad('unparseable response')
   const gm = c.groundingMetadata
-  return { ...sanitizeAiResult(obj, gm?.groundingChunks, sent), hasSearchEntryPoint: !!gm?.searchEntryPoint?.renderedContent }
+  return { ...sanitizeAiResult(obj, gm?.groundingChunks, sent), hasSearchEntryPoint: !!gm?.searchEntryPoint?.renderedContent, searchEntryPoint: searchEntryPointOf(gm) }
 }
 
 // One AI validation with the gemini instance's fallback models / retry / timeout (a 400 also tries the next model).
-// Resolves { model, results, sources, hasSearchEntryPoint };
+// Resolves { model, results, sources, hasSearchEntryPoint, searchEntryPoint };
 // a card without company-level data resolves empty without any request. Rejects with a GeminiError (kind).
 export async function validateCardAi(gemini, card, { locale, signal } = {}) {
-  if (!hasAiData(card)) return { model: null, results: [], sources: [], hasSearchEntryPoint: false }
+  if (!hasAiData(card)) return { model: null, results: [], sources: [], hasSearchEntryPoint: false, searchEntryPoint: null }
   const sent = payload(card)
   const { value, model } = await gemini.callGemini({ body: buildAiRequest(card, { locale }), parse: j => parseAiResponse(j, sent), signal, nextOnBadRequest: true })
   return { model, ...value }

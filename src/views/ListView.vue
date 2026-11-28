@@ -9,6 +9,7 @@ import { useLive } from '../composables/useLive.js'
 import { status, syncNow } from '../stores/status.js'
 import { errorKey } from '../i18n/errors.js'
 import { cardTags, filterCards, sortCards, groupByMonth } from '../lib/listing.js'
+import LevelIcon from '../components/LevelIcon.vue'
 
 const { t, locale } = useI18n()
 const cards = useLive(() => db.cards.toArray(), null)
@@ -25,8 +26,13 @@ const pendingCount = computed(() => all.value.filter(c => c.status === 'pending'
 const companyCount = computed(() => new Set(all.value.map(c => c.companyId).filter(Boolean)).size)
 watch(tags, list => { if (ui.chip.startsWith('tag:') && !list.includes(ui.chip.slice(4))) ui.chip = 'all' })
 watch(pendingCount, n => { if (!n && ui.chip === 'pending') ui.chip = 'all' })
+// validation badge: live local results + non-stale AI, memoised per card (updatedAt / AI block)
+const levelOf = c => cardLevelMemo(c)
+const needsCheck = c => !!levelOf(c)
+const checkCount = computed(() => all.value.filter(needsCheck).length)
+watch(checkCount, n => { if (!n && ui.chip === 'check') ui.chip = 'all' })
 
-const shown = computed(() => sortCards(filterCards(all.value, { q: ui.q, chip: ui.chip, companyName }), ui.sort, companyName))
+const shown = computed(() => sortCards(filterCards(all.value, { q: ui.q, chip: ui.chip, companyName, needsCheck }), ui.sort, companyName))
 const monthFmt = computed(() => new Intl.DateTimeFormat(locale.value, { year: 'numeric', month: 'long' }))
 const monthLabel = key => {
   if (!key) return '—'
@@ -82,7 +88,9 @@ onBeforeUnmount(() => { pull.startY = null })
 
 <script>
 import { reactive as r } from 'vue'
+import { createLevelMemo } from '../lib/validationView.js'
 const listUi = r({ q: '', chip: 'all', sort: 'newest' })
+const cardLevelMemo = createLevelMemo()
 </script>
 
 <template>
@@ -115,6 +123,9 @@ const listUi = r({ q: '', chip: 'all', sort: 'newest' })
         </button>
         <button v-if="pendingCount" type="button" class="chip warn hit" :class="{ on: ui.chip === 'pending' }" :aria-pressed="ui.chip === 'pending'" @click="ui.chip = ui.chip === 'pending' ? 'all' : 'pending'">
           <Icon name="clock" :size="15" />{{ t('list.pending') }} <span class="n">{{ pendingCount }}</span>
+        </button>
+        <button v-if="checkCount" type="button" class="chip check hit" :class="{ on: ui.chip === 'check' }" :aria-pressed="ui.chip === 'check'" @click="ui.chip = ui.chip === 'check' ? 'all' : 'check'">
+          <Icon name="lvWarn" :size="15" />{{ t('list.needsCheck') }} <span class="n">{{ checkCount }}</span>
         </button>
         <button v-for="tag in tags" :key="tag" type="button" class="chip hit" :class="{ on: ui.chip === 'tag:' + tag }" :aria-pressed="ui.chip === 'tag:' + tag"
           @click="ui.chip = ui.chip === 'tag:' + tag ? 'all' : 'tag:' + tag">#{{ tag }}</button>
@@ -150,6 +161,9 @@ const listUi = r({ q: '', chip: 'all', sort: 'newest' })
                 <span class="txt">
                   <span class="l1">
                     <span class="name" :class="{ none: !c.name }">{{ c.name || t('list.unnamed') }}</span>
+                    <span v-if="levelOf(c)" class="vb" role="img" :aria-label="levelOf(c) === 'error' ? t('list.badgeError') : t('list.badgeWarn')" :title="levelOf(c) === 'error' ? t('list.badgeError') : t('list.badgeWarn')">
+                      <LevelIcon :level="levelOf(c)" :size="16" aria-hidden="true" />
+                    </span>
                     <span v-if="c.status === 'pending'" class="badge" :class="{ err: c.ocrError && !isReading(c) }">
                       {{ isReading(c) ? t('list.reading') : t('list.pending') }}
                     </span>
@@ -208,6 +222,10 @@ const listUi = r({ q: '', chip: 'all', sort: 'newest' })
 .chip .n { opacity: 0.7; }
 .chip.on { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
 .chip.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+.chip.check { color: var(--warn-ink); }
+.chip.check.on { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
+.vb { flex: none; display: inline-flex; }
+.vb :deep(.lv) { pointer-events: none; }
 .chip.warn.on { background: var(--warn-ink); border-color: var(--warn-ink); color: #FFFFFF; }
 .bar { display: flex; justify-content: space-between; align-items: center; padding: 4px 16px 8px; min-height: 40px; font-size: 12px; color: var(--muted); }
 .glabel { font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }

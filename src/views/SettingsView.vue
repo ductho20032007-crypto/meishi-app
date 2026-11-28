@@ -139,6 +139,7 @@ onMounted(() => { test('github'); test('gemini') })
         </span>
       </label>
       <span class="hint">{{ t('settings.privacy') }}</span>
+      <span class="hint">{{ t('settings.aiPrivacy') }}</span>
     </div>
 
     <h2 class="sec">{{ t('settings.sync') }}</h2>

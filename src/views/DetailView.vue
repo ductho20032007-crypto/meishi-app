@@ -11,6 +11,11 @@ import { status } from '../stores/status.js'
 import { errorKey } from '../i18n/errors.js'
 import { viFor } from '../lib/rank.js'
 import { toVCard } from '../lib/vcard.js'
+import ValidationPanel from '../components/ValidationPanel.vue'
+import ValidationSheet from '../components/ValidationSheet.vue'
+import LevelIcon from '../components/LevelIcon.vue'
+import { validateLocal } from '../lib/validate.js'
+import { collectEntries, groupEntries, worstLevel } from '../lib/validationView.js'
 
 const props = defineProps({ id: { type: String, required: true } })
 const { t, locale } = useI18n()
@@ -124,6 +129,15 @@ function reread() {
   Promise.resolve(p).catch(e => { console.warn('reread', e?.kind || e); showToast(t(errorKey(e?.kind))) })
 }
 
+// ---- validation (local results computed live: the stored copy may lag after a sync) ----
+const localResults = computed(() => (card.value && !pending.value ? validateLocal(card.value) : []))
+const vEntries = computed(() => (card.value ? collectEntries(card.value, localResults.value) : []))            // counts / icons
+const vAll = computed(() => (card.value ? collectEntries(card.value, localResults.value, { staleAi: true }) : []))  // sheet
+const lv = (group, index) => worstLevel(groupEntries(vEntries.value, group, index))
+const sheet = ref(null)   // { group, index, itemLabel }
+const openChecks = (group, index = null, itemLabel = '') => { sheet.value = { group, index, itemLabel } }
+const fieldName = (group, extra) => [t(`field.${group}`), extra].filter(Boolean).join(' ')
+
 // ---- delete / navigation ----
 const deleting = ref(false)
 async function remove() {
@@ -174,16 +188,30 @@ function back() {
       </section>
 
       <section class="who">
-        <h1 class="name" :class="{ none: !card.name }">{{ card.name || t('detail.noName') }}</h1>
+        <div class="wl">
+          <h1 class="name" :class="{ none: !card.name }">{{ card.name || t('detail.noName') }}</h1>
+          <LevelIcon v-if="!pending" :level="lv('name')" :field="t('field.name')" @open="openChecks('name')" />
+        </div>
         <span v-if="subName" class="kana">{{ subName }}</span>
-        <RouterLink v-if="orgLink && companyName" :to="orgLink" class="co">{{ companyName }}</RouterLink>
-        <span v-else-if="companyName" class="co plain">{{ companyName }}</span>
-        <span v-if="dept" class="dept">{{ dept }}</span>
-        <RouterLink v-if="card.title" :to="{ path: '/titles', query: { q: card.title } }" class="title-chip hit">
-          <strong>{{ card.title }}</strong><span v-if="titleVi">· {{ titleVi }}</span>
-          <Icon name="book" :size="16" />
-        </RouterLink>
+        <div v-if="companyName" class="wl">
+          <RouterLink v-if="orgLink" :to="orgLink" class="co">{{ companyName }}</RouterLink>
+          <span v-else class="co plain">{{ companyName }}</span>
+          <LevelIcon :level="lv('company')" :field="t('field.company')" @open="openChecks('company')" />
+        </div>
+        <div v-if="dept" class="wl">
+          <span class="dept">{{ dept }}</span>
+          <LevelIcon :level="lv('deptPath')" :field="t('field.deptPath')" @open="openChecks('deptPath')" />
+        </div>
+        <div v-if="card.title" class="wl">
+          <RouterLink :to="{ path: '/titles', query: { q: card.title } }" class="title-chip hit">
+            <strong>{{ card.title }}</strong><span v-if="titleVi">· {{ titleVi }}</span>
+            <Icon name="book" :size="16" />
+          </RouterLink>
+          <LevelIcon :level="lv('title')" :field="t('field.title')" @open="openChecks('title')" />
+        </div>
       </section>
+
+      <ValidationPanel v-if="!pending" :card="card" :entries="vEntries" @open="g => openChecks(g)" @toast="showToast" />
 
       <div class="acts">
         <a v-if="mainPhone" class="act" :href="tel(mainPhone.value)"><Icon name="phone" />{{ t('detail.call') }}</a>
@@ -204,18 +232,22 @@ function back() {
         <ul class="rows">
           <li v-for="(p, i) in card.phones" :key="'p' + i" class="fld">
             <div class="fbody"><span class="fk">{{ phoneLabel(p.type) }}</span><a class="fv" :href="tel(p.value)">{{ p.value }}</a></div>
+            <LevelIcon :level="lv('phones', i)" :field="fieldName('phones', p.value)" @open="openChecks('phones', i, p.value)" />
             <button type="button" class="cp" :aria-label="t('detail.copyLabel', { label: phoneLabel(p.type) })" @click="copy(p.value)"><Icon name="copy" :size="20" /></button>
           </li>
           <li v-for="(e, i) in card.emails" :key="'e' + i" class="fld">
             <div class="fbody"><span class="fk">{{ t('field.emails') }}</span><a class="fv ell" :href="`mailto:${e}`">{{ e }}</a></div>
+            <LevelIcon :level="lv('emails', i)" :field="fieldName('emails', e)" @open="openChecks('emails', i, e)" />
             <button type="button" class="cp" :aria-label="t('detail.copyLabel', { label: t('field.emails') })" @click="copy(e)"><Icon name="copy" :size="20" /></button>
           </li>
           <li v-if="card.address" class="fld">
             <div class="fbody"><span class="fk">{{ t('field.address') }}</span><span class="fv">{{ card.address }}</span></div>
+            <LevelIcon :level="lv('address')" :field="t('field.address')" @open="openChecks('address')" />
             <button type="button" class="cp" :aria-label="t('detail.copyLabel', { label: t('field.address') })" @click="copy(card.address)"><Icon name="copy" :size="20" /></button>
           </li>
           <li v-if="card.website" class="fld">
             <div class="fbody"><span class="fk">{{ t('field.website') }}</span><a class="fv ell" :href="webUrl(card.website)" target="_blank" rel="noopener">{{ card.website }}</a></div>
+            <LevelIcon :level="lv('website')" :field="t('field.website')" @open="openChecks('website')" />
             <button type="button" class="cp" :aria-label="t('detail.copyLabel', { label: t('field.website') })" @click="copy(card.website)"><Icon name="copy" :size="20" /></button>
           </li>
         </ul>
@@ -247,6 +279,8 @@ function back() {
         <img v-if="imgUrl" :src="imgUrl" alt="" :class="{ big: zoomBig }" @click="zoomBig = !zoomBig">
       </div>
     </dialog>
+
+    <ValidationSheet v-if="sheet && card" :card="card" :entries="vAll" :group="sheet.group" :index="sheet.index" :item-label="sheet.itemLabel" @close="sheet = null" />
 
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
   </div>
@@ -281,6 +315,9 @@ function back() {
 .p-err { font-weight: 600; }
 .p-btn { flex: none; align-self: center; min-height: 40px; padding: 0 12px; font-size: 13px; }
 .who { padding: 18px 16px 0; display: flex; flex-direction: column; gap: 4px; }
+.wl { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.wl > :first-child { min-width: 0; }
+.wl .title-chip { margin-top: 0; }
 .name { font-size: 26px; font-weight: 700; letter-spacing: 0.02em; overflow-wrap: anywhere; }
 .name.none { color: var(--muted); font-weight: 600; font-size: 22px; }
 .kana { font-size: 14px; color: var(--muted); }
@@ -307,7 +344,7 @@ function back() {
 .org:hover { color: #FFFFFF; }
 .sec { padding-top: 20px; }
 .rows { list-style: none; margin: 0; padding: 0; background: var(--surface); border-top: 1px solid #ECEEF2; }
-.fld { display: flex; align-items: center; gap: 12px; padding: 8px 4px 8px 16px; border-bottom: 1px solid #ECEEF2; min-height: 60px; }
+.fld { display: flex; align-items: center; gap: 4px; padding: 8px 4px 8px 16px; border-bottom: 1px solid #ECEEF2; min-height: 60px; }
 .fld.top { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
 .fbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .fbody.gap { gap: 6px; }
