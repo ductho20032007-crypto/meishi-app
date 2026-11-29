@@ -352,11 +352,14 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   const notReady = c => c.status !== 'done' || !!c.rereadFrom
   const pendingErr = id => Object.assign(new Error(`card not read yet: ${id}`), { kind: 'pending' })
   const abortJobs = (...ids) => ids.forEach(id => controllers.get(id)?.abort())
-  async function readPair(a, b) {
+  async function readPair(a, b, expect = null) {
     if (!a || !b || a === b) throw new Error('two different card ids are required')
     const [ca, cb] = await Promise.all([db.cards.get(a), db.cards.get(b)])
     if (!ca) throw notFound(a)
     if (!cb) throw notFound(b)
+    if (Array.isArray(expect) && (ca.updatedAt !== expect[0] || cb.updatedAt !== expect[1])) {
+      throw Object.assign(new Error('card changed'), { kind: 'changed' })
+    }
     return [ca, cb]
   }
   // inside the tx: the cards must be the ones the blobs were fetched for
@@ -409,8 +412,9 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   // Option 0 "Overwrite": the old card keeps its id (so links, reportsTo, history stay valid) and takes the printed
   // information of the new card (non-empty values win); the old position goes to `career`, the old images to
   // images/<oldId>-prev-<n>.jpg; the new card is removed. The caller decides which card is the old one.
-  async function overwriteCard(oldId, newId) {
-    const [o0, n0] = await readPair(oldId, newId)
+  // opts.expect: [old.updatedAt, new.updatedAt] the user confirmed -> kind 'changed' when either differs.
+  async function overwriteCard(oldId, newId, { expect = null } = {}) {
+    const [o0, n0] = await readPair(oldId, newId, expect)
     if (notReady(n0)) throw pendingErr(newId)
     const blobs = {
       oldFront: await blobOf(imgPath(oldId, 'front')), oldBack: o0.hasBack ? await blobOf(imgPath(oldId, 'back')) : null,
@@ -451,11 +455,11 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   }
 
   // Option 1 "Merge": keepId stays; per field choices[field] = 'keep' | 'drop' (phones / emails also 'both' = combined)
-// (default: keep's value, empty -> drop's);
-  // tags union, memo joined, link / history lists united; keepOldImage (default) -> drop's front AND back kept as
-  // images/<keepId>-prev-<n>.jpg.
-  async function mergeCards(keepId, dropId, choices = {}, { keepOldImage = true } = {}) {
-    const [k0, d0] = await readPair(keepId, dropId)
+  // (default: keep's value, empty -> drop's); tags union, memo joined, link / history lists united; keepOldImage
+  // (default) -> drop's front AND back kept as images/<keepId>-prev-<n>.jpg.
+  // opts.expect: [keep.updatedAt, drop.updatedAt] the user confirmed -> kind 'changed' when either differs.
+  async function mergeCards(keepId, dropId, choices = {}, { keepOldImage = true, expect = null } = {}) {
+    const [k0, d0] = await readPair(keepId, dropId, expect)
     if (notReady(d0)) throw pendingErr(dropId)
     const dropImgs = keepOldImage ? [await blobOf(imgPath(dropId, 'front')), ...(d0.hasBack ? [await blobOf(imgPath(dropId, 'back'))] : [])] : []
     const result = await tx(async () => {

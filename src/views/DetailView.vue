@@ -19,7 +19,7 @@ import { collectEntries, groupEntries, worstLevel } from '../lib/validationView.
 import DuplicatePanel from '../components/DuplicatePanel.vue'
 import CardThumb from '../components/CardThumb.vue'
 import { useImageUrls } from '../composables/useImageUrls.js'
-import { takeFlash } from '../stores/flash.js'
+import { takeFlash, wasRemoved } from '../stores/flash.js'
 
 const props = defineProps({ id: { type: String, required: true } })
 const { t, locale } = useI18n()
@@ -35,6 +35,9 @@ const card = computed(() => data.value?.card || null)
 const company = computed(() => data.value?.company || null)
 const companyName = computed(() => company.value?.name || card.value?.companyRaw || '')
 const pending = computed(() => card.value?.status === 'pending')
+// a card removed by an overwrite / merge in this session (e.g. Back after a merge started on its page) -> the list
+watch(data, d => { if (d && !d.card && wasRemoved(props.id)) router.replace('/') }, { immediate: true })
+const nameRef = ref(null)
 // every card (duplicate candidates, linked cards) and company (career entries at other companies)
 const allCards = useLive(() => db.cards.toArray(), [])
 const companies = useLive(() => db.companies.toArray(), [])
@@ -202,7 +205,7 @@ function back() {
       <RouterLink v-if="card" :to="`/card/${id}/edit`" class="edit"><Icon name="edit" :size="18" />{{ t('detail.edit') }}</RouterLink>
     </header>
 
-    <div v-if="data && !card" class="missing">
+    <div v-if="data && !card && !wasRemoved(id)" class="missing">
       <p class="hint">{{ t('detail.notFound') }}</p>
       <RouterLink to="/" class="btn">{{ t('detail.toList') }}</RouterLink>
     </div>
@@ -232,7 +235,7 @@ function back() {
 
       <section class="who">
         <div class="wl">
-          <h1 class="name" :class="{ none: !card.name }">{{ card.name || t('detail.noName') }}</h1>
+          <h1 ref="nameRef" class="name" tabindex="-1" :class="{ none: !card.name }">{{ card.name || t('detail.noName') }}</h1>
           <LevelIcon v-if="!pending" :level="lv('name')" :field="t('field.name')" @open="openChecks('name')" />
         </div>
         <span v-if="subName" class="kana">{{ subName }}</span>
@@ -255,7 +258,7 @@ function back() {
       </section>
 
       <ValidationPanel v-if="!pending" :card="card" :entries="vEntries" @open="g => openChecks(g)" @toast="showToast" />
-      <DuplicatePanel :card="card" :cards="allCards || []" :company-name="companyNameOf" @toast="showToast" />
+      <DuplicatePanel :card="card" :cards="allCards || []" :company-name="companyNameOf" @toast="showToast" @resolved="nameRef?.focus()" />
 
       <div class="acts">
         <a v-if="mainPhone" class="act" :href="tel(mainPhone.value)"><Icon name="phone" />{{ t('detail.call') }}</a>
@@ -410,6 +413,7 @@ function back() {
 .wl { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .wl > :first-child { min-width: 0; }
 .wl .title-chip { margin-top: 0; }
+.name:focus { outline: none; }
 .name { font-size: 26px; font-weight: 700; letter-spacing: 0.02em; overflow-wrap: anywhere; }
 .name.none { color: var(--muted); font-weight: 600; font-size: 22px; }
 .kana { font-size: 14px; color: var(--muted); }

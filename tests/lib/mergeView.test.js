@@ -20,8 +20,11 @@ describe('olderNewer / notReady / sameCompany / dupErrorKey', () => {
     expect(olderNewer(OLD, NEW).older.id).toBe('old')
     const a = card({ id: 'a', metAt: '2026-01-01', createdAt: '2026-02-01' }), b = card({ id: 'b', metAt: '2026-01-01', createdAt: '2026-01-05' })
     expect(olderNewer(a, b).older.id).toBe('b')
-    const c = card({ id: 'c', metAt: '' }), d = card({ id: 'd', metAt: '2020-01-01' })
-    expect(olderNewer(d, c).older.id).toBe('c')   // no date met -> treated as oldest
+    // no date met -> the day it was added counts as the date
+    const c = card({ id: 'c', metAt: '', createdAt: '2026-01-01T00:00:00Z' }), d = card({ id: 'd', metAt: '2020-01-01' })
+    expect(olderNewer(c, d).older.id).toBe('d')
+    const e = card({ id: 'e', metAt: '', createdAt: '2019-05-01T00:00:00Z' })
+    expect(olderNewer(d, e).older.id).toBe('e')
   })
   it('notReady: pending, rereadFrom, missing', () => {
     expect(notReady(card())).toBe(false)
@@ -132,5 +135,8 @@ describe('merge rows / selection / choices', () => {
     expect(displayValue('deptPath', ['A', 'B'], o)).toBe('A › B')
     expect(displayValue('rank', 4, o)).toBe('4 · R')
     expect(displayValue('address', '', o)).toBe('—')
+    expect(displayValue('metAt', '2026-10-01', { ...o, date: d => `D:${d}` })).toBe('D:2026-10-01')
+    expect(displayValue('metAt', '2026-10-01', o)).toBe('2026-10-01')
+    expect(displayValue('metAt', '', { ...o, date: d => `D:${d}` })).toBe('—')
   })
 })

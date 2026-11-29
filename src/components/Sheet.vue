@@ -1,10 +1,11 @@
 <script setup>
 // Bottom sheet on a native <dialog showModal> (focus trap, Esc, backdrop). Mount with v-if; emits close once.
+// locked: while true (an action is running) Esc, backdrop and ✕ do nothing; the exposed close() still works.
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from './Icon.vue'
 
-defineProps({ title: { type: String, required: true } })
+const props = defineProps({ title: { type: String, required: true }, locked: { type: Boolean, default: false } })
 const emit = defineEmits(['close'])
 const { t } = useI18n()
 const dlg = ref(null)
@@ -25,16 +26,17 @@ let closed = false
 const onClosed = () => { if (!closed) { closed = true; emit('close') } }
 const close = () => { if (dlg.value?.open && typeof dlg.value.close === 'function') dlg.value.close(); else onClosed() }
 // tap on the backdrop (outside the sheet box) closes
-const onClick = e => { if (e.target === dlg.value) close() }
+const onClick = e => { if (e.target === dlg.value && !props.locked) close() }
+const onCancel = e => { if (props.locked) e.preventDefault() }
 defineExpose({ close })
 </script>
 
 <template>
-  <dialog ref="dlg" class="sheet" :aria-labelledby="titleId" @close="onClosed" @click="onClick">
+  <dialog ref="dlg" class="sheet" :aria-labelledby="titleId" @close="onClosed" @cancel="onCancel" @click="onClick">
     <div class="box">
       <header class="hd">
         <h2 :id="titleId" class="ttl">{{ title }}</h2>
-        <button type="button" class="x" :aria-label="t('common.close')" @click="close"><Icon name="close" /></button>
+        <button type="button" class="x" :aria-label="t('common.close')" :disabled="locked" @click="close"><Icon name="close" /></button>
       </header>
       <div class="body"><slot /></div>
       <footer v-if="$slots.foot" class="ft"><slot name="foot" /></footer>

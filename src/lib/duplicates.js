@@ -122,7 +122,9 @@ const hasData = k => !!(k.emails.length || k.mobiles.length || k.weakMobiles.len
 const excluded = (a, b) =>
   arr(a.notDuplicateOf).includes(b.id) || arr(b.notDuplicateOf).includes(a.id) ||
   arr(a.linkedCards).includes(b.id) || arr(b.linkedCards).includes(a.id)
-const newest = c => `${str(c.metAt)}\u0000${str(c.createdAt)}`
+// date met, else the day the card was added (a card without metAt is not "older than everything")
+export const ageKey = c => `${str(c.metAt) || str(c.createdAt).slice(0, 10)}\u0000${str(c.createdAt)}\u0000${str(c.id)}`
+const newest = ageKey
 function sameCompany(ka, kb) {
   if (ka.coId && kb.coId) return ka.coId === kb.coId
   return !!ka.coRaw && ka.coRaw === kb.coRaw

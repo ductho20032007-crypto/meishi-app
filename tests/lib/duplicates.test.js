@@ -1,5 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { normEmail, normMobile, normName, normKana, normLatin, cardMobiles, findDuplicates, duplicateIndex, LEVELS } from '../../src/lib/duplicates.js'
+import { normEmail, normMobile, normName, normKana, normLatin, cardMobiles, findDuplicates, duplicateIndex, LEVELS, ageKey } from '../../src/lib/duplicates.js'
+
+describe('ageKey (order of candidates)', () => {
+  it('date met, else the day added; then createdAt, id', () => {
+    const k = (o) => ageKey({ id: 'x', ...o })
+    expect(k({ metAt: '', createdAt: '2026-03-01T10:00:00Z' }) > k({ metAt: '2025-01-01', createdAt: '2026-04-01T00:00:00Z' })).toBe(true)
+    expect(k({ metAt: '', createdAt: '2020-03-01T10:00:00Z' }) < k({ metAt: '2025-01-01' })).toBe(true)
+    const self = { id: 's', name: '山田 太郎', companyId: 'co', status: 'done', emails: ['t@a.jp'] }
+    const metOld = { id: 'a', name: '山田 太郎', companyId: 'co', status: 'done', emails: ['t@a.jp'], metAt: '2024-01-01', createdAt: '2026-05-01T00:00:00Z' }
+    const addedNew = { id: 'b', name: '山田 太郎', companyId: 'co', status: 'done', emails: ['t@a.jp'], metAt: '', createdAt: '2026-02-01T00:00:00Z' }
+    expect(findDuplicates(self, [self, metOld, addedNew]).map(m => m.id)).toEqual(['b', 'a'])   // newest first
+  })
+})
 
 let seq = 0
 const card = (o = {}) => ({

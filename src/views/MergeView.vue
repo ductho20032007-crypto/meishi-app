@@ -2,7 +2,7 @@
 // Merge two cards (/merge/:keepId/:dropId): per differing field pick the main card's or the other card's value
 // (identical values shown once), phones / emails can be combined, tags / memo always combined; option to keep the
 // other card's images as previous images. Confirm -> repo.mergeCards -> the main card's detail (replace).
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '../components/Icon.vue'
@@ -12,7 +12,7 @@ import { getApp } from '../services/app.js'
 import { useLive } from '../composables/useLive.js'
 import { RANK_LABELS } from '../data/titles.js'
 import { mergeRows, defaultSelection, choose, buildChoices, combinedPreview, displayValue, notReady, dupErrorKey } from '../lib/mergeView.js'
-import { setFlash } from '../stores/flash.js'
+import { setFlash, markRemoved } from '../stores/flash.js'
 
 const props = defineProps({ keepId: { type: String, required: true }, dropId: { type: String, required: true } })
 const { t, locale } = useI18n()
@@ -27,7 +27,8 @@ const keep = computed(() => data.value?.keep || null)
 const drop = computed(() => data.value?.drop || null)
 const companyMap = computed(() => new Map((data.value?.companies || []).map(c => [c.id, c.name])))
 const companyName = id => companyMap.value.get(id) || ''
-const ready = computed(() => !!(keep.value && drop.value))
+// the same id twice is not a pair: shown like a missing card
+const ready = computed(() => !!(keep.value && drop.value) && props.keepId !== props.dropId)
 const blocked = computed(() => ready.value && (notReady(keep.value) || notReady(drop.value)))
 
 const rows = computed(() => (ready.value ? mergeRows(keep.value, drop.value) : []))
@@ -44,9 +45,10 @@ const keepOldImage = ref(true)
 
 const rankText = n => (RANK_LABELS[n] ? `${n} · ${RANK_LABELS[n][locale.value] || RANK_LABELS[n].en}` : String(n ?? ''))
 const phoneType = ty => t(`field.phoneType.${['mobile', 'office', 'fax'].includes(ty) ? ty : 'office'}`)
-const show = (field, v) => displayValue(field, v, { empty: t('common.empty'), phoneType, rankLabel: rankText, companyName })
-const label = f => t(`field.${f}`)
 const dateFmt = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }))
+const fmtDay = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? dateFmt.value.format(new Date(+m[1], +m[2] - 1, +m[3])) : v }
+const show = (field, v) => displayValue(field, v, { empty: t('common.empty'), phoneType, rankLabel: rankText, companyName, date: fmtDay })
+const label = f => t(`field.${f}`)
 function when(c) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(c?.metAt || '')
   if (m) return t('dup.met', { date: dateFmt.value.format(new Date(+m[1], +m[2] - 1, +m[3])) })
@@ -63,6 +65,10 @@ const busy = ref(false)
 const toast = ref('')
 let timer = null
 const say = m => { toast.value = m; clearTimeout(timer); timer = setTimeout(() => { toast.value = '' }, 2200) }
+// a merge still running when the user leaves this screen must not navigate / toast afterwards
+let alive = true
+onBeforeUnmount(() => { alive = false; clearTimeout(timer) })
+const here = () => router.currentRoute.value.fullPath
 async function ask() {
   if (!ready.value || blocked.value || busy.value) return
   confirming.value = { stamps: [keep.value.updatedAt, drop.value.updatedAt] }
@@ -75,12 +81,17 @@ async function doMerge() {
   if (!ready.value) { confirming.value = false; say(t('dup.error.notfound')); return }
   if (keep.value.updatedAt !== c.stamps[0] || drop.value.updatedAt !== c.stamps[1]) { confirming.value = false; say(t('dup.error.changed')); return }
   busy.value = true
+  const from = here()
+  const dropId = props.dropId
   try {
-    await getApp().repo.mergeCards(props.keepId, props.dropId, buildChoices(rows.value, sel.value), { keepOldImage: keepOldImage.value })
+    await getApp().repo.mergeCards(props.keepId, dropId, buildChoices(rows.value, sel.value), { keepOldImage: keepOldImage.value, expect: c.stamps })
+    markRemoved(dropId)   // its detail page may be the history entry before this one: it then goes to the list
+    if (!alive || here() !== from) return   // the user left meanwhile: finish quietly
     setFlash(t('dup.action.mergeDone'))
     router.replace(`/card/${props.keepId}`)
   } catch (e) {
     console.warn('mergeCards', e?.kind || e)
+    if (!alive) return
     confirming.value = false
     say(t(dupErrorKey(e?.kind)))
   } finally { busy.value = false }
@@ -168,9 +179,8 @@ function back() {
           <input v-model="keepOldImage" type="checkbox" aria-describedby="m-img-note">
           <span>{{ t('dup.merge.keepImages') }}</span>
         </label>
-        <p id="m-img-note" class="hint" :class="{ danger: !keepOldImage }" :role="keepOldImage ? undefined : 'alert'">
-          <Icon v-if="!keepOldImage" name="alert" :size="14" />{{ keepOldImage ? t('dup.merge.keepImagesHint') : t('dup.merge.deleteWarn') }}
-        </p>
+        <p v-if="keepOldImage" id="m-img-note" class="hint">{{ t('dup.merge.keepImagesHint') }}</p>
+        <p v-else id="m-img-note" class="hint danger" role="alert"><Icon name="alert" :size="14" />{{ t('dup.merge.deleteWarn') }}</p>
       </div>
 
       <footer class="foot">

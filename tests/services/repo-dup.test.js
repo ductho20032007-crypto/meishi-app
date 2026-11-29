@@ -206,6 +206,21 @@ describe('overwriteCard', () => {
   })
 })
 
+describe('expect stamps (what the user confirmed)', () => {
+  it("overwriteCard / mergeCards: updatedAt differs from the confirmed one -> kind 'changed', nothing written", async () => {
+    const { db, repo } = setup()
+    await seed(db, OLD, { front: 'OLD-F', back: 'OLD-B' })
+    await seed(db, NEW, { front: 'NEW-F' })
+    const [o, n] = [await db.cards.get('old'), await db.cards.get('new')]
+    await expect(repo.overwriteCard('old', 'new', { expect: [o.updatedAt, 'stale'] })).rejects.toMatchObject({ kind: 'changed' })
+    await expect(repo.mergeCards('new', 'old', {}, { keepOldImage: false, expect: ['stale', o.updatedAt] })).rejects.toMatchObject({ kind: 'changed' })
+    expect(await db.cards.get('new')).toBeTruthy()
+    expect(await db.outbox.count()).toBe(0)
+    await repo.overwriteCard('old', 'new', { expect: [o.updatedAt, n.updatedAt] })
+    expect(await db.cards.get('new')).toBeUndefined()
+  })
+})
+
 describe('mergeCards', () => {
   const KEEP = base({ id: 'k', title: '部長', rank: 4, deptPath: ['営業本部'], emails: ['taro@abc.jp'], phones: [], memo: 'new', tags: ['x'],
     address: '', website: 'https://abc.jp', metAt: '2026-11-01', linkedCards: ['l1'], previousImages: ['images/k-prev-1.jpg'], thumb: 'data:k' })

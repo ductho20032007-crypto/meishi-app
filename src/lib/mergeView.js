@@ -5,6 +5,7 @@ import { unionList } from './merge.js'
 import { formatValue } from './conflicts.js'
 import { normalizeCompany } from './normalize.js'
 import { errorKey } from '../i18n/errors.js'
+import { ageKey } from './duplicates.js'
 
 const arr = v => (Array.isArray(v) ? v : [])
 const str = v => (typeof v === 'string' ? v : v == null ? '' : String(v))
@@ -12,8 +13,7 @@ const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 export const isEmpty = v => v == null || v === '' || (Array.isArray(v) && v.length === 0) ||
   (typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0)
 
-// order key: date met, then created, then id (same order as duplicates.js "newest")
-const ageKey = c => `${str(c?.metAt)}\u0000${str(c?.createdAt)}\u0000${str(c?.id)}`
+// order key: date met (else the day added), then created, then id — duplicates.js ageKey
 // { older, newer }: overwrite keeps the OLDER card's identity and takes the newer card's information
 export function olderNewer(a, b) {
   return ageKey(a) <= ageKey(b) ? { older: a, newer: b } : { older: b, newer: a }
@@ -124,8 +124,10 @@ export function buildChoices(rows, sel) {
 export function combinedPreview(keep, drop) {
   return { tags: unionList(keep?.tags, drop?.tags), memo: joinMemo(keep?.memo, drop?.memo) }
 }
-// display text of a row value. opts (conflicts.formatValue): empty, phoneType(type), rankLabel(n) + companyName(id)
+// display text of a row value. opts (conflicts.formatValue): empty, phoneType(type), rankLabel(n) + companyName(id),
+// date(YYYY-MM-DD) for metAt
 export function displayValue(field, v, opts = {}) {
+  if (field === 'metAt' && typeof v === 'string' && v && opts.date) return opts.date(v)
   if (field === 'emails' && Array.isArray(v) && v.length) return v.map(str).join('\n')
   if (field === 'company') {
     if (isEmpty(v)) return opts.empty ?? '—'

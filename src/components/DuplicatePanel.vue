@@ -2,7 +2,7 @@
 // ③ "May be the same person": candidates of findDuplicates(card, all cards) with level, reasons and four actions:
 // Overwrite (older card keeps its identity, newer card's info wins — confirm sheet with a summary), Merge… (merge
 // screen, newer card preselected as main), Not a duplicate, Same person — keep both.
-import { ref, shallowRef, computed, nextTick } from 'vue'
+import { ref, shallowRef, computed, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Sheet from './Sheet.vue'
@@ -12,14 +12,14 @@ import { getApp } from '../services/app.js'
 import { findDuplicates } from '../lib/duplicates.js'
 import { olderNewer, notReady, sameCompany, overwriteSummary, dupErrorKey, displayValue } from '../lib/mergeView.js'
 import { RANK_LABELS } from '../data/titles.js'
-import { setFlash } from '../stores/flash.js'
+import { setFlash, markRemoved } from '../stores/flash.js'
 
 const props = defineProps({
   card: { type: Object, required: true },
   cards: { type: Array, required: true },          // all cards
   companyName: { type: Function, required: true }  // companyId -> name
 })
-const emit = defineEmits(['toast'])
+const emit = defineEmits(['toast', 'resolved'])
 const { t, locale } = useI18n()
 const router = useRouter()
 
@@ -45,7 +45,26 @@ const coName = c => props.companyName(c.companyId) || c.companyRaw || ''
 const posLine = c => [(c.deptPath || []).join(' '), c.title].filter(Boolean).join(' · ')
 
 const busy = ref(false)
-const fail = e => { console.warn('duplicate action', e?.kind || e); emit('toast', t(dupErrorKey(e?.kind))) }
+// an action still running when the user leaves the page must not navigate / toast afterwards
+let alive = true
+onBeforeUnmount(() => { alive = false })
+const here = () => router.currentRoute.value.fullPath
+const fail = e => { console.warn('duplicate action', e?.kind || e); if (alive) emit('toast', t(dupErrorKey(e?.kind))) }
+// after an action that removed a candidate: focus the next candidate's link, else the panel heading, else the page
+const headRef = ref(null)
+const rootRef = ref(null)
+const frame = () => new Promise(r => requestAnimationFrame(() => r()))
+async function refocus(index, goneId) {
+  // wait (≤ ~1 s) until the live query removed the handled candidate
+  for (let i = 0; i < 60 && alive && rootRef.value?.querySelector(`[data-id="${CSS.escape(goneId)}"]`); i++) await frame()
+  await nextTick()
+  if (!alive) return
+  const links = rootRef.value ? rootRef.value.querySelectorAll('.cand .who') : []
+  const next = links[Math.min(index, links.length - 1)]
+  if (next) next.focus()
+  else if (headRef.value) headRef.value.focus()
+  else emit('resolved')
+}
 
 // ---- overwrite (confirm sheet) ----
 // { older, newer, summary, stamps } (shallow: plain card objects)
@@ -76,12 +95,16 @@ async function doOverwrite() {
   if (!o || !n) { confirm.value = null; emit('toast', t('dup.error.notfound')); return }
   if (o.updatedAt !== c.stamps[0] || n.updatedAt !== c.stamps[1]) { confirm.value = null; emit('toast', t('dup.error.changed')); return }
   busy.value = true
+  const from = here()
+  const index = candidates.value.findIndex(m => m.id === (c.older.id === props.card.id ? c.newer.id : c.older.id))
   try {
-    await getApp().repo.overwriteCard(c.older.id, c.newer.id)
+    await getApp().repo.overwriteCard(c.older.id, c.newer.id, { expect: c.stamps })
+    markRemoved(c.newer.id)
+    if (!alive || here() !== from) return   // the user left meanwhile: finish quietly
     sheetRef.value?.close()
     confirm.value = null
     // this page shows the kept card: stay; else go to it (replace: the removed card's page must not be in history)
-    if (c.older.id === props.card.id) emit('toast', t('dup.action.overwriteDone'))
+    if (c.older.id === props.card.id) { emit('toast', t('dup.action.overwriteDone')); refocus(Math.max(index, 0), c.newer.id) }
     else { setFlash(t('dup.action.overwriteDone')); router.replace(`/card/${c.older.id}`) }
   } catch (e) { fail(e) } finally { busy.value = false }
 }
@@ -96,18 +119,22 @@ function merge(m) {
 async function pair(m, kind) {
   if (busy.value) return
   busy.value = true
+  const index = candidates.value.findIndex(x => x.id === m.id)
   try {
-    if (kind === 'not') { await getApp().repo.markNotDuplicate(props.card.id, m.id); emit('toast', t('dup.action.notDuplicateDone')) }
-    else { await getApp().repo.linkCards(props.card.id, m.id); emit('toast', t('dup.action.linkDone')) }
+    if (kind === 'not') await getApp().repo.markNotDuplicate(props.card.id, m.id)
+    else await getApp().repo.linkCards(props.card.id, m.id)
+    if (!alive) return
+    emit('toast', t(kind === 'not' ? 'dup.action.notDuplicateDone' : 'dup.action.linkDone'))
+    refocus(Math.max(index, 0), m.id)
   } catch (e) { fail(e) } finally { busy.value = false }
 }
 </script>
 
 <template>
-  <section v-if="candidates.length" class="dp" aria-labelledby="dp-title">
-    <h2 id="dp-title" class="ttl"><Icon name="contact" :size="18" />{{ t('dup.title') }}</h2>
+  <section v-if="candidates.length" ref="rootRef" class="dp" aria-labelledby="dp-title">
+    <h2 id="dp-title" ref="headRef" class="ttl" tabindex="-1"><Icon name="contact" :size="18" />{{ t('dup.title') }}</h2>
     <ul class="cands">
-      <li v-for="m in candidates" :key="m.id" class="cand">
+      <li v-for="m in candidates" :key="m.id" class="cand" :data-id="m.id">
         <RouterLink :to="`/card/${m.id}`" class="who" :aria-label="t('dup.open', { name: m.other.name || t('detail.noName') })">
           <CardThumb :src="m.other.thumb" :pending="m.other.status === 'pending'" />
           <span class="txt">
@@ -135,7 +162,7 @@ async function pair(m, kind) {
       </li>
     </ul>
 
-    <Sheet v-if="confirm" ref="sheetRef" :title="t('dup.action.overwrite')" @close="confirm = null">
+    <Sheet v-if="confirm" ref="sheetRef" :title="t('dup.action.overwrite')" :locked="busy" @close="confirm = null">
       <p class="hint">{{ t('dup.action.overwriteHint') }}</p>
       <ul v-if="confirm.summary.rows.length" class="chg">
         <li v-for="r in confirm.summary.rows" :key="r.field">
@@ -168,6 +195,8 @@ async function pair(m, kind) {
 
 <style scoped>
 .dp { margin: 12px 16px 0; padding: 12px; border-radius: 14px; border: 1px solid var(--warn-line); background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
+.ttl:focus { outline: none; }
+.ttl:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ttl { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--warn-ink); }
 .cands { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .cand { display: flex; flex-direction: column; gap: 8px; }

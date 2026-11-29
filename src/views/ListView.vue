@@ -32,8 +32,9 @@ const levelOf = c => cardLevelMemo(c)
 const needsCheck = c => !!levelOf(c)
 const checkCount = computed(() => all.value.filter(needsCheck).length)
 watch(checkCount, n => { if (!n && ui.chip === 'check') ui.chip = 'all' })
-// possible duplicates (certain / likely candidates): one index per cards array (not per keystroke / filter change)
-const dupIx = computed(() => dupIndexOf(all.value))
+// possible duplicates (certain / likely candidates): recomputed only when Dexie emits a new cards array — search /
+// chip / sort changes don't touch it
+const dupIx = computed(() => duplicateIndex(all.value, { levels: ['certain', 'likely'] }))
 const isDuplicate = c => dupIx.value.has(c.id)
 const dupCount = computed(() => dupIx.value.size)
 watch(dupCount, n => { if (!n && ui.chip === 'dup') ui.chip = 'all' })
@@ -97,12 +98,6 @@ import { reactive as r } from 'vue'
 import { createLevelMemo } from '../lib/validationView.js'
 const listUi = r({ q: '', chip: 'all', sort: 'newest' })
 const cardLevelMemo = createLevelMemo()
-// duplicateIndex memo on the array identity (survives remounts while Dexie has not emitted a new array)
-let dupMemo = { cards: null, ix: new Map() }
-function dupIndexOf(cards) {
-  if (dupMemo.cards !== cards) dupMemo = { cards, ix: duplicateIndex(cards, { levels: ['certain', 'likely'] }) }
-  return dupMemo.ix
-}
 </script>
 
 <template>
