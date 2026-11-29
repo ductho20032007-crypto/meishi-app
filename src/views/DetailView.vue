@@ -16,6 +16,10 @@ import ValidationSheet from '../components/ValidationSheet.vue'
 import LevelIcon from '../components/LevelIcon.vue'
 import { validateLocal } from '../lib/validate.js'
 import { collectEntries, groupEntries, worstLevel } from '../lib/validationView.js'
+import DuplicatePanel from '../components/DuplicatePanel.vue'
+import CardThumb from '../components/CardThumb.vue'
+import { useImageUrls } from '../composables/useImageUrls.js'
+import { takeFlash } from '../stores/flash.js'
 
 const props = defineProps({ id: { type: String, required: true } })
 const { t, locale } = useI18n()
@@ -31,6 +35,11 @@ const card = computed(() => data.value?.card || null)
 const company = computed(() => data.value?.company || null)
 const companyName = computed(() => company.value?.name || card.value?.companyRaw || '')
 const pending = computed(() => card.value?.status === 'pending')
+// every card (duplicate candidates, linked cards) and company (career entries at other companies)
+const allCards = useLive(() => db.cards.toArray(), [])
+const companies = useLive(() => db.companies.toArray(), [])
+const companyMap = computed(() => new Map((companies.value || []).map(c => [c.id, c.name])))
+const companyNameOf = id => (id ? companyMap.value.get(id) || '' : '')
 
 // ---- image (object URL from the local cache / GitHub; revoked on switch + unmount) ----
 const side = ref('front')
@@ -55,8 +64,10 @@ onBeforeUnmount(() => { seq++; setUrl(null) })
 // fullscreen image: a modal <dialog> (focus trap, Esc closes natively)
 const zoomDlg = ref(null)
 const zoomBig = ref(false)
-function openZoom() {
-  if (!imgUrl.value || !zoomDlg.value) return
+const zoomSrc = ref(null)   // object URL shown (the card image, a career / previous image)
+function openZoom(url = imgUrl.value) {
+  if (!url || !zoomDlg.value) return
+  zoomSrc.value = url
   zoomBig.value = false
   try { zoomDlg.value.showModal() } catch { zoomDlg.value.setAttribute('open', '') }
 }
@@ -92,6 +103,7 @@ function showToast(msg) {
   toastTimer = setTimeout(() => { toast.value = '' }, 1800)
 }
 onBeforeUnmount(() => clearTimeout(toastTimer))
+{ const f = takeFlash(); if (f) showToast(f) }   // message of the action that navigated here (overwrite / merge)
 async function copy(v) {
   try { await navigator.clipboard.writeText(v); showToast(t('detail.copied')) }
   catch { showToast(t('detail.copyFailed')) }
@@ -138,6 +150,37 @@ const sheet = ref(null)   // { group, index, itemLabel }
 const openChecks = (group, index = null, itemLabel = '') => { sheet.value = { group, index, itemLabel } }
 const fieldName = (group, extra) => [t(`field.${group}`), extra].filter(Boolean).join(' ')
 
+// ---- career / linked cards / previous images ----
+const dayFmt = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }))
+function fmtDay(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || '')
+  return m ? dayFmt.value.format(new Date(+m[1], +m[2] - 1, +m[3])) : (v || '')
+}
+const REPLACED_ORDER = ['name', 'nameKana', 'nameLatin', 'companyRaw', 'address', 'website']
+const career = computed(() => (Array.isArray(card.value?.career) ? card.value.career : [])
+  .filter(e => e && typeof e === 'object')
+  .map((e, i) => ({
+    key: `${e.until}|${i}`,
+    info: e.kind === 'info',
+    until: fmtDay(e.until),
+    company: e.kind === 'info' ? '' : companyNameOf(e.companyId),
+    dept: Array.isArray(e.deptPath) ? e.deptPath.join(' › ') : '',
+    title: typeof e.title === 'string' ? e.title : '',
+    titleVi: e.title ? viFor(e.title) : null,
+    replaced: REPLACED_ORDER.filter(k => e.replaced && typeof e.replaced[k] === 'string' && e.replaced[k]).map(k => ({ field: k, value: e.replaced[k] })),
+    image: typeof e.image === 'string' ? e.image : null,
+    sort: String(e.until || '')
+  }))
+  .sort((a, b) => b.sort.localeCompare(a.sort)))
+const linked = computed(() => {
+  const ids = new Set(Array.isArray(card.value?.linkedCards) ? card.value.linkedCards : [])
+  const key = c => `${c.metAt || ''}\u0000${c.createdAt || ''}`
+  return (allCards.value || []).filter(c => ids.has(c.id)).sort((a, b) => key(b).localeCompare(key(a)))
+})
+const prevImages = computed(() => (Array.isArray(card.value?.previousImages) ? card.value.previousImages.filter(p => typeof p === 'string') : []))
+const extraUrls = useImageUrls(() => [...new Set([...career.value.map(e => e.image).filter(Boolean), ...prevImages.value])])
+const linkedLine = c => [companyNameOf(c.companyId) || c.companyRaw, [(c.deptPath || []).join(' '), c.title].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')
+
 // ---- delete / navigation ----
 const deleting = ref(false)
 async function remove() {
@@ -166,7 +209,7 @@ function back() {
 
     <template v-else-if="card">
       <section class="media">
-        <button type="button" class="photo" :class="imgState" :aria-label="t('detail.enlarge')" :disabled="imgState !== 'ok'" @click="openZoom">
+        <button type="button" class="photo" :class="imgState" :aria-label="t('detail.enlarge')" :disabled="imgState !== 'ok'" @click="openZoom()">
           <img v-if="imgUrl" :src="imgUrl" :alt="side === 'back' ? t('capture.backSide') : t('capture.front')">
           <img v-else-if="card.thumb && imgState === 'missing'" :src="card.thumb" alt="" class="blur">
           <span v-if="imgState === 'missing'" class="img-note">{{ t('detail.imageUnavailable') }}</span>
@@ -212,6 +255,7 @@ function back() {
       </section>
 
       <ValidationPanel v-if="!pending" :card="card" :entries="vEntries" @open="g => openChecks(g)" @toast="showToast" />
+      <DuplicatePanel :card="card" :cards="allCards || []" :company-name="companyNameOf" @toast="showToast" />
 
       <div class="acts">
         <a v-if="mainPhone" class="act" :href="tel(mainPhone.value)"><Icon name="phone" />{{ t('detail.call') }}</a>
@@ -253,6 +297,54 @@ function back() {
         </ul>
       </template>
 
+      <template v-if="career.length">
+        <h2 class="sec">{{ t('dup.career.title') }}</h2>
+        <ul class="rows">
+          <li v-for="e in career" :key="e.key" class="fld top">
+            <div class="fbody">
+              <span class="fk">{{ t('dup.career.until', { date: e.until }) }}</span>
+              <span v-if="e.info" class="fv cs">{{ t('dup.career.previousInfo') }}</span>
+              <template v-else>
+                <span v-if="e.company" class="fv cs">{{ e.company }}</span>
+                <span v-if="e.dept" class="cr">{{ e.dept }}</span>
+                <span v-if="e.title" class="cr"><strong>{{ e.title }}</strong><span v-if="e.titleVi"> · {{ e.titleVi }}</span></span>
+              </template>
+              <span v-for="r in e.replaced" :key="r.field" class="cr"><span class="fk">{{ t(`field.${r.field}`) }}</span> {{ r.value }}</span>
+            </div>
+            <button v-if="e.image" type="button" class="pimg" :aria-label="t('dup.career.image', { date: e.until })" :disabled="!extraUrls.get(e.image)" @click="openZoom(extraUrls.get(e.image))">
+              <img v-if="extraUrls.get(e.image)" :src="extraUrls.get(e.image)" alt="">
+            </button>
+          </li>
+        </ul>
+      </template>
+
+      <template v-if="linked.length">
+        <h2 class="sec">{{ t('dup.linked.title') }}</h2>
+        <ul class="rows">
+          <li v-for="c in linked" :key="c.id">
+            <RouterLink :to="`/card/${c.id}`" class="lrow">
+              <CardThumb :src="c.thumb" :pending="c.status === 'pending'" />
+              <span class="fbody">
+                <span class="fv">{{ c.name || t('detail.noName') }}</span>
+                <span v-if="linkedLine(c)" class="fk">{{ linkedLine(c) }}</span>
+                <span v-if="c.metAt" class="fk">{{ t('dup.met', { date: fmtDay(c.metAt) }) }}</span>
+              </span>
+              <Icon name="chevron" :size="16" class="chev" />
+            </RouterLink>
+          </li>
+        </ul>
+      </template>
+
+      <template v-if="prevImages.length">
+        <h2 class="sec">{{ t('dup.previousImages.title') }}</h2>
+        <div class="pgrid">
+          <button v-for="(p, i) in prevImages" :key="p" type="button" class="pimg big" :aria-label="t('dup.previousImages.open', { n: i + 1 })" :disabled="!extraUrls.get(p)" @click="openZoom(extraUrls.get(p))">
+            <img v-if="extraUrls.get(p)" :src="extraUrls.get(p)" alt="">
+            <span v-else-if="extraUrls.has(p)" class="pmiss">{{ t('detail.imageUnavailable') }}</span>
+          </button>
+        </div>
+      </template>
+
       <h2 class="sec">{{ t('detail.notes') }}</h2>
       <ul class="rows">
         <li v-if="met" class="fld"><div class="fbody"><span class="fk">{{ card.metPlace ? t('field.metPlace') : t('field.metAt') }}</span><span class="fv">{{ met }}</span></div></li>
@@ -276,7 +368,7 @@ function back() {
     <dialog ref="zoomDlg" class="zoom" :aria-label="t('detail.enlarge')" @click.self="closeZoom">
       <button type="button" class="z-close" :aria-label="t('detail.closeImage')" @click="closeZoom"><Icon name="close" /></button>
       <div class="z-scroll" @click.self="closeZoom">
-        <img v-if="imgUrl" :src="imgUrl" alt="" :class="{ big: zoomBig }" @click="zoomBig = !zoomBig">
+        <img v-if="zoomSrc" :src="zoomSrc" alt="" :class="{ big: zoomBig }" @click="zoomBig = !zoomBig">
       </div>
     </dialog>
 
@@ -354,6 +446,21 @@ a.fv:hover { color: var(--accent); }
 .fv.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .memo { line-height: 1.5; white-space: pre-wrap; }
 .cp { width: 44px; height: 44px; flex: none; border: 0; background: none; color: var(--muted); display: grid; place-items: center; border-radius: 10px; }
+.cs { font-weight: 600; }
+.cr { font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
+.cr .fk { margin-right: 4px; }
+.pimg {
+  flex: none; width: 72px; height: 46px; margin-right: 12px; padding: 0; border: 1px solid #DADDE3; border-radius: 4px; overflow: hidden;
+  background: linear-gradient(90deg, #EEF0F3, #F7F8FA, #EEF0F3); cursor: zoom-in; position: relative;
+}
+.pimg:disabled { cursor: default; opacity: 1; }
+.pimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pimg.big { width: 100%; height: auto; aspect-ratio: 91 / 55; margin: 0; display: grid; place-items: center; }
+.pgrid { padding: 0 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pmiss { font-size: 11px; color: var(--muted); padding: 4px; text-align: center; }
+.lrow { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; min-height: 64px; border-bottom: 1px solid #ECEEF2; text-decoration: none; color: var(--ink); }
+.lrow:hover { color: var(--ink); background: #F8F9FB; }
+.chev { color: var(--faint); flex: none; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag { font-size: 13px; padding: 4px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); }
 .foot { padding: 18px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }

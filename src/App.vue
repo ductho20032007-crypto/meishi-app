@@ -33,7 +33,8 @@ onBeforeUnmount(() => {
 <template>
   <Banner v-if="keyed" />
   <main :class="{ 'with-nav': showNav }">
-    <RouterView />
+    <!-- keyed by path: /card/a -> /card/b (linked card, kept card after a merge) mounts a fresh view -->
+    <RouterView v-slot="{ Component, route: r }"><component :is="Component" :key="r.path" /></RouterView>
   </main>
   <BottomNav v-if="showNav" />
 </template>

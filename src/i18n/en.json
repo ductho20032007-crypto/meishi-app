@@ -543,24 +543,64 @@
       "confirmOverwrite": "Overwrite the old card with the new one?",
       "changes": "{field}: {from} → {to}",
       "done": "Done",
-      "failed": "Could not complete — nothing was changed"
+      "failed": "Could not complete — nothing was changed",
+      "pendingHint": "Wait until reading finishes",
+      "keepCard": "The older card (met {date}) stays: its links and history are kept.",
+      "removeCard": "The newer card (met {date}) is removed after its information is copied.",
+      "careerSaved": "Old position saved to Career",
+      "infoSaved": "Old details saved to Career",
+      "prevSaved": "Old card image saved to Previous images | Old card images (front and back) saved to Previous images",
+      "combined": "Phones and emails of both cards combined",
+      "noChange": "Position and address stay the same",
+      "overwriteDone": "Card updated",
+      "notDuplicateDone": "This pair will not be suggested again",
+      "linkDone": "Cards linked as the same person",
+      "mergeDone": "Cards merged"
     },
     "career": {
       "title": "Career",
-      "until": "until {date}"
+      "until": "until {date}",
+      "previousInfo": "Previous info",
+      "image": "Card image until {date}"
     },
     "linked": {
       "title": "Card history"
     },
     "previousImages": {
-      "title": "Previous card images"
+      "title": "Previous card images",
+      "open": "Previous card image {n}"
     },
     "merge": {
       "title": "Merge cards",
       "keep": "Keep",
       "drop": "Other card",
       "main": "Main card",
-      "apply": "Merge"
+      "apply": "Merge",
+      "intro": "Choose the value to keep for each field that differs. The main card stays; the other card is removed.",
+      "swap": "Swap main card",
+      "mainCard": "Main card (stays)",
+      "otherCard": "Other card (removed)",
+      "same": "Same on both cards",
+      "both": "Both (combined)",
+      "combined": "Combined from both cards",
+      "keepImages": "Keep the other card's images as previous images",
+      "keepImagesHint": "Both the front and the back of the other card are kept.",
+      "deleteWarn": "The other card's images will be deleted.",
+      "pending": "Wait until reading finishes — a card is still being read.",
+      "notFound": "One of these cards no longer exists.",
+      "confirmTitle": "Merge these cards?",
+      "confirmBody": "The other card is deleted. This cannot be undone."
+    },
+    "chipLabel": "Possible duplicates",
+    "badgeLabel": "Possible duplicate",
+    "met": "Met {date}",
+    "added": "Added {date}",
+    "open": "Open {name}",
+    "suggested": "Suggested",
+    "error": {
+      "pending": "Wait until both cards are read — nothing was changed",
+      "changed": "A card changed meanwhile — please check again",
+      "notfound": "The other card no longer exists"
     }
   }
 }

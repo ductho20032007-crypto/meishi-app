@@ -10,6 +10,7 @@ import { status, syncNow } from '../stores/status.js'
 import { errorKey } from '../i18n/errors.js'
 import { cardTags, filterCards, sortCards, groupByMonth } from '../lib/listing.js'
 import LevelIcon from '../components/LevelIcon.vue'
+import { duplicateIndex } from '../lib/duplicates.js'
 
 const { t, locale } = useI18n()
 const cards = useLive(() => db.cards.toArray(), null)
@@ -31,8 +32,13 @@ const levelOf = c => cardLevelMemo(c)
 const needsCheck = c => !!levelOf(c)
 const checkCount = computed(() => all.value.filter(needsCheck).length)
 watch(checkCount, n => { if (!n && ui.chip === 'check') ui.chip = 'all' })
+// possible duplicates (certain / likely candidates): one index per cards array (not per keystroke / filter change)
+const dupIx = computed(() => dupIndexOf(all.value))
+const isDuplicate = c => dupIx.value.has(c.id)
+const dupCount = computed(() => dupIx.value.size)
+watch(dupCount, n => { if (!n && ui.chip === 'dup') ui.chip = 'all' })
 
-const shown = computed(() => sortCards(filterCards(all.value, { q: ui.q, chip: ui.chip, companyName, needsCheck }), ui.sort, companyName))
+const shown = computed(() => sortCards(filterCards(all.value, { q: ui.q, chip: ui.chip, companyName, needsCheck, isDuplicate }), ui.sort, companyName))
 const monthFmt = computed(() => new Intl.DateTimeFormat(locale.value, { year: 'numeric', month: 'long' }))
 const monthLabel = key => {
   if (!key) return '—'
@@ -91,6 +97,12 @@ import { reactive as r } from 'vue'
 import { createLevelMemo } from '../lib/validationView.js'
 const listUi = r({ q: '', chip: 'all', sort: 'newest' })
 const cardLevelMemo = createLevelMemo()
+// duplicateIndex memo on the array identity (survives remounts while Dexie has not emitted a new array)
+let dupMemo = { cards: null, ix: new Map() }
+function dupIndexOf(cards) {
+  if (dupMemo.cards !== cards) dupMemo = { cards, ix: duplicateIndex(cards, { levels: ['certain', 'likely'] }) }
+  return dupMemo.ix
+}
 </script>
 
 <template>
@@ -126,6 +138,9 @@ const cardLevelMemo = createLevelMemo()
         </button>
         <button v-if="checkCount" type="button" class="chip check hit" :class="{ on: ui.chip === 'check' }" :aria-pressed="ui.chip === 'check'" @click="ui.chip = ui.chip === 'check' ? 'all' : 'check'">
           <Icon name="lvWarn" :size="15" />{{ t('list.needsCheck') }} <span class="n">{{ checkCount }}</span>
+        </button>
+        <button v-if="dupCount" type="button" class="chip dup hit" :class="{ on: ui.chip === 'dup' }" :aria-pressed="ui.chip === 'dup'" @click="ui.chip = ui.chip === 'dup' ? 'all' : 'dup'">
+          <Icon name="contact" :size="15" />{{ t('dup.chipLabel') }} <span class="n">{{ dupCount }}</span>
         </button>
         <button v-for="tag in tags" :key="tag" type="button" class="chip hit" :class="{ on: ui.chip === 'tag:' + tag }" :aria-pressed="ui.chip === 'tag:' + tag"
           @click="ui.chip = ui.chip === 'tag:' + tag ? 'all' : 'tag:' + tag">#{{ tag }}</button>
@@ -164,6 +179,7 @@ const cardLevelMemo = createLevelMemo()
                     <span v-if="levelOf(c)" class="vb" role="img" :aria-label="levelOf(c) === 'error' ? t('list.badgeError') : t('list.badgeWarn')" :title="levelOf(c) === 'error' ? t('list.badgeError') : t('list.badgeWarn')">
                       <LevelIcon :level="levelOf(c)" :size="16" aria-hidden="true" />
                     </span>
+                    <span v-if="isDuplicate(c)" class="db" role="img" :aria-label="t('dup.badgeLabel')" :title="t('dup.badgeLabel')"><Icon name="contact" :size="14" /></span>
                     <span v-if="c.status === 'pending'" class="badge" :class="{ err: c.ocrError && !isReading(c) }">
                       {{ isReading(c) ? t('list.reading') : t('list.pending') }}
                     </span>
@@ -225,6 +241,9 @@ const cardLevelMemo = createLevelMemo()
 .chip.check { color: var(--warn-ink); }
 .chip.check.on { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
 .vb { flex: none; display: inline-flex; }
+.chip.dup { color: var(--accent-ink); }
+.chip.dup.on { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
+.db { flex: none; width: 22px; height: 22px; border-radius: 11px; display: inline-grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); }
 .vb :deep(.lv) { pointer-events: none; }
 .chip.warn.on { background: var(--warn-ink); border-color: var(--warn-ink); color: #FFFFFF; }
 .bar { display: flex; justify-content: space-between; align-items: center; padding: 4px 16px 8px; min-height: 40px; font-size: 12px; color: var(--muted); }

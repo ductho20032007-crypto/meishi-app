@@ -17,13 +17,15 @@ export function cardTags(cards) {
   return [...n.keys()].sort((a, b) => (n.get(b) - n.get(a)) || a.localeCompare(b))
 }
 
-// chip: 'all' | 'pending' | 'check' (needsCheck(card) true) | 'tag:<name>'; q matches when every word is contained in the card's search text
-export function filterCards(cards, { q = '', chip = 'all', companyName = () => '', needsCheck = () => false } = {}) {
+// chip: 'all' | 'pending' | 'check' (needsCheck(card) true) | 'dup' (isDuplicate(card) true) | 'tag:<name>';
+// q matches when every word is contained in the card's search text
+export function filterCards(cards, { q = '', chip = 'all', companyName = () => '', needsCheck = () => false, isDuplicate = () => false } = {}) {
   const words = searchKey(q).split(' ').filter(Boolean)
   const tag = chip.startsWith('tag:') ? chip.slice(4) : null
   return cards.filter(c => {
     if (chip === 'pending' && c.status !== 'pending') return false
     if (chip === 'check' && !needsCheck(c)) return false
+    if (chip === 'dup' && !isDuplicate(c)) return false
     if (tag !== null && !(c.tags || []).includes(tag)) return false
     if (!words.length) return true
     const text = cardSearchText(c, companyName(c))

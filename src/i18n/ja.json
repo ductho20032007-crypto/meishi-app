@@ -543,24 +543,64 @@
       "confirmOverwrite": "古い名刺を新しい名刺で上書きしますか？",
       "changes": "{field}: {from} → {to}",
       "done": "完了しました",
-      "failed": "完了できませんでした（変更はありません）"
+      "failed": "完了できませんでした（変更はありません）",
+      "pendingHint": "読み取りが終わるまでお待ちください",
+      "keepCard": "古い名刺（{date} に交換）を残します。リンクや履歴はそのままです。",
+      "removeCard": "新しい名刺（{date} に交換）は内容をコピーした後に削除されます。",
+      "careerSaved": "以前の役職を経歴に保存",
+      "infoSaved": "以前の情報を経歴に保存",
+      "prevSaved": "古い名刺画像を以前の名刺画像に保存 | 古い名刺画像（表・裏）を以前の名刺画像に保存",
+      "combined": "両方の名刺の電話番号・メールを統合",
+      "noChange": "役職・住所は変わりません",
+      "overwriteDone": "名刺を更新しました",
+      "notDuplicateDone": "この組み合わせは今後表示しません",
+      "linkDone": "同じ人としてリンクしました",
+      "mergeDone": "名刺を統合しました"
     },
     "career": {
       "title": "経歴",
-      "until": "{date} まで"
+      "until": "{date} まで",
+      "previousInfo": "以前の情報",
+      "image": "{date} までの名刺画像"
     },
     "linked": {
       "title": "名刺履歴"
     },
     "previousImages": {
-      "title": "以前の名刺画像"
+      "title": "以前の名刺画像",
+      "open": "以前の名刺画像 {n}"
     },
     "merge": {
       "title": "名刺の統合",
       "keep": "残す",
       "drop": "もう一方",
       "main": "メインの名刺",
-      "apply": "統合する"
+      "apply": "統合する",
+      "intro": "異なる項目ごとに残す値を選んでください。メインの名刺が残り、もう一方は削除されます。",
+      "swap": "メインを入れ替え",
+      "mainCard": "メインの名刺（残る）",
+      "otherCard": "もう一方（削除）",
+      "same": "両方同じ",
+      "both": "両方（統合）",
+      "combined": "両方の名刺から統合",
+      "keepImages": "もう一方の名刺画像を以前の名刺画像として残す",
+      "keepImagesHint": "もう一方の名刺の表と裏の両方を残します。",
+      "deleteWarn": "もう一方の名刺画像は削除されます。",
+      "pending": "読み取りが終わるまでお待ちください（読み取り中の名刺があります）。",
+      "notFound": "どちらかの名刺は既に存在しません。",
+      "confirmTitle": "この2枚を統合しますか？",
+      "confirmBody": "もう一方の名刺は削除されます。元に戻せません。"
+    },
+    "chipLabel": "重複の可能性",
+    "badgeLabel": "重複の可能性",
+    "met": "{date} に交換",
+    "added": "{date} に登録",
+    "open": "{name} を開く",
+    "suggested": "おすすめ",
+    "error": {
+      "pending": "両方の名刺の読み取りが終わるまでお待ちください（変更はありません）",
+      "changed": "名刺が変更されました。もう一度確認してください",
+      "notfound": "もう一方の名刺は既に存在しません"
     }
   }
 }

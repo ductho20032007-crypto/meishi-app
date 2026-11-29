@@ -19,6 +19,11 @@ describe('filterCards', () => {
     expect(ids(filterCards(cards, { chip: 'tag:khách hàng' }))).toEqual(['a', 'b'])
     expect(ids(filterCards(cards, { chip: 'tag:none' }))).toEqual([])
   })
+  it('chip dup: cards isDuplicate() accepts (none without the predicate)', () => {
+    expect(ids(filterCards(cards, { chip: 'dup', isDuplicate: x => x.id === 'a' || x.id === 'c' }))).toEqual(['a', 'c'])
+    expect(ids(filterCards(cards, { chip: 'dup' }))).toEqual([])
+    expect(ids(filterCards(cards, { chip: 'all', isDuplicate: () => false })).length).toBe(cards.length)
+  })
   it('chip check: cards needsCheck() accepts (none without the predicate)', () => {
     expect(ids(filterCards(cards, { chip: 'check', needsCheck: x => x.id === 'b' || x.id === 'd' }))).toEqual(['b', 'd'])
     expect(ids(filterCards(cards, { chip: 'check' }))).toEqual([])

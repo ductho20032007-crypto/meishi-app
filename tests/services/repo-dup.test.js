@@ -263,6 +263,15 @@ describe('mergeCards', () => {
     expect(await imgText(db, 'images/d-prev-1.jpg')).toBe('DP')
     expect((await outbox(db)).some(i => i.path === 'images/d-prev-1.jpg')).toBe(false)
   })
+  it("choices 'both' for phones / emails: combined (keep first, deduplicated)", async () => {
+    const { db, repo } = setup()
+    await seed(db, { ...KEEP, phones: [{ type: 'office', value: '03-1111-2222' }, { type: 'mobile', value: '090-1' }], emails: ['taro@abc.jp'] }, { front: 'K-F' })
+    await seed(db, { ...DROP, emails: ['TARO@abc.jp', 'old@abc.jp'] }, { front: 'D-F', back: 'D-B' })
+    await repo.mergeCards('k', 'd', { phones: 'both', emails: 'both' }, { keepOldImage: false })
+    const c = await db.cards.get('k')
+    expect(c.phones).toEqual([{ type: 'office', value: '03-1111-2222' }, { type: 'mobile', value: '090-1' }])
+    expect(c.emails).toEqual(['taro@abc.jp', 'old@abc.jp'])
+  })
   it('keep reporting to drop (or drop to keep) -> null; v1 cards work', async () => {
     const { db, repo } = setup()
     const strip = c => { const { linkedCards, previousImages, notDuplicateOf, career, ...r } = c; return r }

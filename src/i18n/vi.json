@@ -543,24 +543,64 @@
       "confirmOverwrite": "Ghi đè thẻ cũ bằng thẻ mới?",
       "changes": "{field}: {from} → {to}",
       "done": "Đã xong",
-      "failed": "Không thực hiện được — chưa có gì thay đổi"
+      "failed": "Không thực hiện được — chưa có gì thay đổi",
+      "pendingHint": "Chờ đọc xong thẻ",
+      "keepCard": "Giữ thẻ cũ (gặp {date}): liên kết và lịch sử không đổi.",
+      "removeCard": "Thẻ mới (gặp {date}) bị xoá sau khi chép thông tin.",
+      "careerSaved": "Chức vụ cũ được lưu vào Quá trình công tác",
+      "infoSaved": "Thông tin cũ được lưu vào Quá trình công tác",
+      "prevSaved": "Ảnh thẻ cũ được lưu vào Ảnh thẻ trước đây | Ảnh thẻ cũ (mặt trước và sau) được lưu vào Ảnh thẻ trước đây",
+      "combined": "Gộp số điện thoại và email của cả hai thẻ",
+      "noChange": "Chức vụ và địa chỉ không đổi",
+      "overwriteDone": "Đã cập nhật thẻ",
+      "notDuplicateDone": "Sẽ không gợi ý cặp này nữa",
+      "linkDone": "Đã liên kết là cùng một người",
+      "mergeDone": "Đã gộp thẻ"
     },
     "career": {
       "title": "Quá trình công tác",
-      "until": "đến {date}"
+      "until": "đến {date}",
+      "previousInfo": "Thông tin trước đây",
+      "image": "Ảnh thẻ đến {date}"
     },
     "linked": {
       "title": "Lịch sử danh thiếp"
     },
     "previousImages": {
-      "title": "Ảnh thẻ trước đây"
+      "title": "Ảnh thẻ trước đây",
+      "open": "Ảnh thẻ trước đây {n}"
     },
     "merge": {
       "title": "Gộp thẻ",
       "keep": "Giữ",
       "drop": "Thẻ kia",
       "main": "Thẻ chính",
-      "apply": "Gộp"
+      "apply": "Gộp",
+      "intro": "Chọn giá trị giữ lại cho từng trường khác nhau. Thẻ chính được giữ, thẻ kia bị xoá.",
+      "swap": "Đổi thẻ chính",
+      "mainCard": "Thẻ chính (giữ)",
+      "otherCard": "Thẻ kia (xoá)",
+      "same": "Giống nhau ở cả hai thẻ",
+      "both": "Cả hai (gộp)",
+      "combined": "Gộp từ cả hai thẻ",
+      "keepImages": "Giữ ảnh của thẻ kia làm ảnh thẻ trước đây",
+      "keepImagesHint": "Giữ cả mặt trước và mặt sau của thẻ kia.",
+      "deleteWarn": "Ảnh của thẻ kia sẽ bị xoá.",
+      "pending": "Chờ đọc xong — còn thẻ đang được đọc.",
+      "notFound": "Một trong hai thẻ không còn nữa.",
+      "confirmTitle": "Gộp hai thẻ này?",
+      "confirmBody": "Thẻ kia sẽ bị xoá. Không thể hoàn tác."
+    },
+    "chipLabel": "Nghi trùng",
+    "badgeLabel": "Nghi trùng",
+    "met": "Gặp {date}",
+    "added": "Thêm {date}",
+    "open": "Mở {name}",
+    "suggested": "Gợi ý",
+    "error": {
+      "pending": "Chờ đọc xong cả hai thẻ — chưa có gì thay đổi",
+      "changed": "Thẻ vừa bị thay đổi — hãy kiểm tra lại",
+      "notfound": "Thẻ kia không còn nữa"
     }
   }
 }

@@ -450,7 +450,8 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
     return result
   }
 
-  // Option 1 "Merge": keepId stays; per field choices[field] = 'keep' | 'drop' (default: keep's value, empty -> drop's);
+  // Option 1 "Merge": keepId stays; per field choices[field] = 'keep' | 'drop' (phones / emails also 'both' = combined)
+// (default: keep's value, empty -> drop's);
   // tags union, memo joined, link / history lists united; keepOldImage (default) -> drop's front AND back kept as
   // images/<keepId>-prev-<n>.jpg.
   async function mergeCards(keepId, dropId, choices = {}, { keepOldImage = true } = {}) {
@@ -660,7 +661,10 @@ export function overwriteRecord(o, nw, { t, prevImages = [], careerImage = null,
 }
 export function mergeRecord(k, d, choices, { t, prevImages = [] }) {
   const rec = { ...k }
-  const pick = f => (choices[f] === 'drop' ? d[f] : choices[f] === 'keep' ? k[f] : (empty(k[f]) ? d[f] : k[f]))
+  // phones / emails may also take 'both': the two lists combined (keep's first, deduplicated like overwrite)
+  const both = f => (f === 'phones' ? unionBy(phoneKey, k.phones, d.phones) : unionBy(emailKey, k.emails, d.emails))
+  const pick = f => (choices[f] === 'both' && (f === 'phones' || f === 'emails') ? both(f)
+    : choices[f] === 'drop' ? d[f] : choices[f] === 'keep' ? k[f] : (empty(k[f]) ? d[f] : k[f]))
   for (const f of new Set([...Object.keys(k), ...Object.keys(d)])) {
     if (SPECIAL.has(f) && f !== 'reportsTo' && f !== 'companyId') continue
     if (f === 'ocrSnapshot') continue

@@ -4,6 +4,7 @@ const routes = [
   { path: '/', component: () => import('./views/ListView.vue'), meta: { nav: true } },
   { path: '/capture', component: () => import('./views/CaptureView.vue') },
   { path: '/card/:id', component: () => import('./views/DetailView.vue'), props: true },
+  { path: '/merge/:keepId/:dropId', component: () => import('./views/MergeView.vue'), props: true },
   { path: '/card/:id/edit', component: () => import('./views/EditView.vue'), props: true },
   { path: '/companies', component: () => import('./views/CompaniesView.vue'), meta: { nav: true } },
   { path: '/company/:id', component: () => import('./views/OrgChartView.vue'), props: r => ({ id: r.params.id, focus: r.query.focus || null }) },
