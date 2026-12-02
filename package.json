@@ -10,7 +10,8 @@
     "test": "vitest run",
     "setup-link": "node scripts/setup-link.mjs",
     "ocr-smoke": "node scripts/ocr-smoke.mjs",
-    "validate-smoke": "node scripts/validate-smoke.mjs"
+    "validate-smoke": "node scripts/validate-smoke.mjs",
+    "repo-snapshot": "node scripts/repo-snapshot.mjs"
   },
   "dependencies": {
     "@techstark/opencv-js": "5.0.0-release.1",

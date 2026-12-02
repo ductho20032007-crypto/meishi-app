@@ -1,0 +1,33 @@
+{
+  "id": "c-typwqod3",
+  "name": "株式会社サンプル物産",
+  "aliases": [
+    "サンプル物産(株)"
+  ],
+  "deptAliases": {
+    "第二営業部": "営業第二部"
+  },
+  "placeholders": [
+    {
+      "id": "p-rhhf2j",
+      "name": "高橋 社長",
+      "title": "代表取締役社長",
+      "deptPath": [],
+      "rank": 1,
+      "reportsTo": null,
+      "memo": ""
+    },
+    {
+      "id": "p-bwvz4w",
+      "name": "",
+      "title": "営業本部長",
+      "deptPath": [
+        "営業本部"
+      ],
+      "rank": 3,
+      "reportsTo": "p-rhhf2j",
+      "memo": "not met yet"
+    }
+  ],
+  "updatedAt": "2026-11-10T01:20:20.000Z"
+}

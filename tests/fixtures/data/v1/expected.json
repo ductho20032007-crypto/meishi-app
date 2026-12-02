@@ -1,0 +1,190 @@
+{
+  "generatedBy": "v1 code (main 627ff45) via a one-off generator; values are fictional",
+  "ids": {
+    "c1": "20261202-cwdsoe",
+    "c2": "20261202-kci8hv",
+    "c3": "20261202-1a5ajd",
+    "c4": "20261202-1u1vnh",
+    "c5": "20261202-jiu32k",
+    "c6": "20261202-gzalfi",
+    "co1": "c-typwqod3",
+    "coVN": "c-pd0nta0d"
+  },
+  "org": {
+    "c-9pd6gi5j": {
+      "tree": {
+        "name": null,
+        "key": "",
+        "unknown": false,
+        "sources": [],
+        "people": [],
+        "head": null,
+        "total": 1,
+        "children": [
+          {
+            "name": "Sales",
+            "key": "Sales",
+            "unknown": false,
+            "sources": [
+              "/Sales"
+            ],
+            "people": [
+              "20261202-1u1vnh"
+            ],
+            "head": "20261202-1u1vnh",
+            "total": 1,
+            "children": []
+          }
+        ]
+      },
+      "chains": {
+        "20261202-1u1vnh": [
+          "20261202-1u1vnh"
+        ]
+      }
+    },
+    "c-pd0nta0d": {
+      "tree": {
+        "name": null,
+        "key": "",
+        "unknown": false,
+        "sources": [],
+        "people": [],
+        "head": null,
+        "total": 1,
+        "children": [
+          {
+            "name": "Phòng Kinh doanh Quốc tế",
+            "key": "PhòngKinhdoanhQuốctế",
+            "unknown": false,
+            "sources": [
+              "/PhòngKinhdoanh"
+            ],
+            "people": [
+              "20261202-kci8hv"
+            ],
+            "head": "20261202-kci8hv",
+            "total": 1,
+            "children": []
+          }
+        ]
+      },
+      "chains": {
+        "20261202-kci8hv": [
+          "20261202-kci8hv"
+        ]
+      }
+    },
+    "c-typwqod3": {
+      "tree": {
+        "name": null,
+        "key": "",
+        "unknown": false,
+        "sources": [],
+        "people": [
+          "p-rhhf2j"
+        ],
+        "head": "p-rhhf2j",
+        "total": 4,
+        "children": [
+          {
+            "name": "営業本部",
+            "key": "営業本部",
+            "unknown": false,
+            "sources": [
+              "/営業本部"
+            ],
+            "people": [
+              "p-bwvz4w"
+            ],
+            "head": "p-bwvz4w",
+            "total": 3,
+            "children": [
+              {
+                "name": "営業第二部",
+                "key": "営業本部\u001f営業第二部",
+                "unknown": false,
+                "sources": [
+                  "営業本部/第二営業部"
+                ],
+                "people": [
+                  "20261202-cwdsoe"
+                ],
+                "head": "20261202-cwdsoe",
+                "total": 2,
+                "children": [
+                  {
+                    "name": "第一課",
+                    "key": "営業本部\u001f営業第二部\u001f第一課",
+                    "unknown": false,
+                    "sources": [
+                      "営業本部/第二営業部/第一課"
+                    ],
+                    "people": [
+                      "20261202-1a5ajd"
+                    ],
+                    "head": "20261202-1a5ajd",
+                    "total": 1,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "chains": {
+        "20261202-1a5ajd": [
+          "p-rhhf2j",
+          "p-bwvz4w",
+          "20261202-cwdsoe",
+          "20261202-1a5ajd"
+        ],
+        "20261202-cwdsoe": [
+          "p-rhhf2j",
+          "p-bwvz4w",
+          "20261202-cwdsoe"
+        ],
+        "p-rhhf2j": [
+          "p-rhhf2j"
+        ],
+        "p-bwvz4w": [
+          "p-rhhf2j",
+          "p-bwvz4w"
+        ]
+      }
+    }
+  },
+  "filters": {
+    "all": [
+      "20261202-gzalfi",
+      "20261202-jiu32k",
+      "20261202-1u1vnh",
+      "20261202-1a5ajd",
+      "20261202-kci8hv",
+      "20261202-cwdsoe"
+    ],
+    "pending": [
+      "20261202-gzalfi"
+    ],
+    "tagUK": [
+      "20261202-1u1vnh"
+    ],
+    "qSample": [
+      "20261202-1a5ajd",
+      "20261202-cwdsoe"
+    ],
+    "qLan": [
+      "20261202-kci8hv"
+    ]
+  },
+  "csv": "﻿name,nameKana,nameLatin,company,dept,title,rank,phones,emails,address,website,tags,metAt,metPlace,memo\r\n\"佐藤 健一\",\"さとう けんいち\",\"Kenichi Sato\",\"株式会社サンプル物産\",\"営業本部 / 第二営業部\",\"部長\",\"4\",\"office:03-5555-0101 | fax:03-5555-0102 | mobile:090-0000-1111\",\"k.sato@sample-bussan.example.jp\",\"〒100-0001 東京都千代田区千代田9-9-9 サンプルビル5F\",\"https://www.sample-bussan.example.jp\",\"\",\"2026-11-05\",\"東京ビッグサイト\",\"Key contact\"\r\n\"Nguyễn Thị Lan\",\"\",\"Nguyen Thi Lan\",\"Công ty TNHH Mẫu Việt\",\"Phòng Kinh doanh\",\"Trưởng phòng\",\"4\",\"mobile:+84 90 000 1234 | office:028 3999 0000\",\"lan.nguyen@mauviet.example.vn\",\"Tầng 3, 99 Đường Mẫu, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh\",\"mauviet.example.vn\",\"\",\"2026-11-06\",\"TP.HCM\",\"\"\r\n\"鈴木 一郎\",\"すずき いちろう\",\"\",\"株式会社サンプル物産\",\"営業本部 / 第二営業部 / 第一課\",\"課長\",\"5\",\"office:03-5555-0103\",\"i.suzuki@sample-bussan.example.jp\",\"\",\"\",\"\",\"\",\"\",\"\"\r\n\"John Smith\",\"\",\"John Smith\",\"Example Trading Ltd.\",\"Sales\",\"Sales Manager\",\"5\",\"mobile:+44 7700 900123\",\"john.smith@example-trading.example.com | info@example-trading.example.com\",\"1 Sample Street, London\",\"https://example-trading.example.com\",\"展示会 | UK\",\"2026-11-07\",\"London\",\"Met at the booth.\nFollow up in December — 見積依頼あり\"\r\n\"田中\",\"\",\"\",\"\",\"\",\"\",\"7\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"\r\n\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"未読\",\"2026-11-08\",\"\",\"\"\r\n",
+  "vcard": "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:佐藤 健一\r\nN:佐藤;健一;;;\r\nX-PHONETIC-LAST-NAME:さとう\r\nX-PHONETIC-FIRST-NAME:けんいち\r\nORG:株式会社サンプル物産;営業本部;第二営業部\r\nTITLE:部長\r\nTEL;TYPE=WORK:03-5555-0101\r\nTEL;TYPE=WORK,FAX:03-5555-0102\r\nTEL;TYPE=CELL:090-0000-1111\r\nEMAIL;TYPE=INTERNET:k.sato@sample-bussan.example.jp\r\nADR;TYPE=WORK:;;〒100-0001 東京都千代田区千代田9-9-9 サンプルビル5F;;;;\r\nURL:https://www.sample-bussan.example.jp\r\nNOTE:Key contact\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN:Nguyễn Thị Lan\r\nN:Nguyễn;Thị Lan;;;\r\nORG:Công ty TNHH Mẫu Việt;Phòng Kinh doanh\r\nTITLE:Trưởng phòng\r\nTEL;TYPE=CELL:+84 90 000 1234\r\nTEL;TYPE=WORK:028 3999 0000\r\nEMAIL;TYPE=INTERNET:lan.nguyen@mauviet.example.vn\r\nADR;TYPE=WORK:;;Tầng 3\\, 99 Đường Mẫu\\, Phường Bến Nghé\\, Quận 1\\, TP. Hồ Chí Minh;;;;\r\nURL:mauviet.example.vn\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN:鈴木 一郎\r\nN:鈴木;一郎;;;\r\nX-PHONETIC-LAST-NAME:すずき\r\nX-PHONETIC-FIRST-NAME:いちろう\r\nORG:株式会社サンプル物産;営業本部;第二営業部;第一課\r\nTITLE:課長\r\nTEL;TYPE=WORK:03-5555-0103\r\nEMAIL;TYPE=INTERNET:i.suzuki@sample-bussan.example.jp\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN:John Smith\r\nN:John;Smith;;;\r\nORG:Example Trading Ltd.;Sales\r\nTITLE:Sales Manager\r\nTEL;TYPE=CELL:+44 7700 900123\r\nEMAIL;TYPE=INTERNET:john.smith@example-trading.example.com\r\nEMAIL;TYPE=INTERNET:info@example-trading.example.com\r\nADR;TYPE=WORK:;;1 Sample Street\\, London;;;;\r\nURL:https://example-trading.example.com\r\nNOTE:Met at the booth.\\nFollow up in December — 見積依頼あり\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN:田中\r\nN:田中;;;;\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN:\r\nN:;;;;\r\nEND:VCARD\r\n",
+  "dexie": {
+    "cards": 6,
+    "companies": 3,
+    "images": 7,
+    "files": 16,
+    "outbox": 0
+  }
+}

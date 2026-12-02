@@ -9,6 +9,7 @@ import { getConfig, setPref, clearKeys } from '../services/settings.js'
 import { getApp, resetApp } from '../services/app.js'
 import { DEFAULT_MODELS } from '../services/gemini.js'
 import { db } from '../services/db.js'
+import { persistState, isStandalone } from '../services/storage.js'
 import { toCsv } from '../lib/csv.js'
 import { toVCards } from '../lib/vcard.js'
 import { status, syncNow, resetStatus, retryUploads } from '../stores/status.js'
@@ -94,7 +95,14 @@ async function removeKeys() {
   location.reload()
 }
 
-onMounted(() => { test('github'); test('gemini') })
+// ---- persistent storage (spec §10.4) ----
+const persist = ref('unsupported')   // 'yes' | 'no' | 'unsupported'
+const standalone = isStandalone()
+const persistText = computed(() => t(persist.value === 'yes' ? 'settings.persistYes' : persist.value === 'no' ? 'settings.persistNo' : 'settings.persistUnsupported'))
+// shown only: the request itself is made after setup and on app start (App.vue), not from here
+async function refreshPersist() { persist.value = await persistState() }
+
+onMounted(() => { test('github'); test('gemini'); refreshPersist().catch(() => {}) })
 </script>
 
 <template>
@@ -183,6 +191,8 @@ onMounted(() => { test('github'); test('gemini') })
 
     <h2 class="sec">{{ t('settings.device') }}</h2>
     <div class="card">
+      <div class="kv" :class="{ warn: persist === 'no' }"><span>{{ t('settings.persistent') }}</span><span role="status">{{ persistText }}</span></div>
+      <span class="hint">{{ standalone ? t('settings.persistHint') : t('settings.homeScreenHint') }}</span>
       <button type="button" class="btn danger" :disabled="removing" @click="removeKeys"><Icon name="trash" :size="16" />{{ t('settings.removeKeys') }}</button>
       <span class="hint">{{ t('settings.removeHint') }}</span>
     </div>

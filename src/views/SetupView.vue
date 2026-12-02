@@ -10,6 +10,7 @@ import { createGemini } from '../services/gemini.js'
 import { getConfig, saveKeys, hasKeys } from '../services/settings.js'
 import { resetApp } from '../services/app.js'
 import { db } from '../services/db.js'
+import { requestPersist } from '../services/storage.js'
 import { errorKey } from '../i18n/errors.js'
 import { resetStatus, syncNow, waitIdle } from '../stores/status.js'
 
@@ -61,6 +62,7 @@ async function run() {
   }
   saveKeys(next)
   cfg = null
+  requestPersist().catch(() => {})   // setup succeeded: ask once to keep local data from eviction (ignored on failure)
   resetStatus()                 // binds status.ocr to the new repo
   await router.replace('/')
   syncNow({ force: true })      // a NEW run with the new keys, even if an old one was still finishing

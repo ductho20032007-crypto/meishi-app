@@ -1,0 +1,62 @@
+{
+  "id": "20261202-1a5ajd",
+  "status": "done",
+  "ocrBy": "gemini",
+  "ocrError": null,
+  "name": "鈴木 一郎",
+  "nameKana": "すずき いちろう",
+  "nameLatin": "",
+  "companyId": "c-typwqod3",
+  "companyRaw": "サンプル物産(株)",
+  "deptPath": [
+    "営業本部",
+    "第二営業部",
+    "第一課"
+  ],
+  "title": "課長",
+  "rank": 5,
+  "reportsTo": "20261202-cwdsoe",
+  "phones": [
+    {
+      "type": "office",
+      "value": "03-5555-0103"
+    }
+  ],
+  "emails": [
+    "i.suzuki@sample-bussan.example.jp"
+  ],
+  "address": "",
+  "website": "",
+  "memo": "",
+  "tags": [],
+  "metAt": "",
+  "metPlace": "",
+  "hasBack": false,
+  "thumb": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAeADADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDrfmZ2AbAHtS7X/wCeh/IUx1dt4ik8tsjnbntUfk3X/P4P+/Q/xqRk+1/+eh/IUbX/AOeh/IVB5N1/z+D/AL9D/Gjybr/n8H/fof40AT7X/wCeh/IUnzKy5fIJx09qh8m6/wCfwf8Afof41O33o8+v9DQAL99/qP5U6mlWDEqwGfUZoxJ/fX/vn/69IY6im4k/vr/3z/8AXoxJ/fX/AL5/+vQA6mv96P8A3v6GjEn99f8Avn/69JtYspZgQDngY/rQB//Z",
+  "createdAt": "2026-11-10T01:06:06.000Z",
+  "updatedAt": "2026-11-10T01:16:16.000Z",
+  "ocrSnapshot": {
+    "name": "鈴木 一郎",
+    "nameKana": "すずき いちろう",
+    "nameLatin": "",
+    "companyRaw": "サンプル物産(株)",
+    "deptPath": [
+      "営業本部",
+      "第二営業部",
+      "第一課"
+    ],
+    "title": "課長",
+    "rank": 5,
+    "phones": [
+      {
+        "type": "office",
+        "value": "03-5555-0103"
+      }
+    ],
+    "emails": [
+      "i.suzuki@sample-bussan.example.jp"
+    ],
+    "address": "",
+    "website": ""
+  }
+}

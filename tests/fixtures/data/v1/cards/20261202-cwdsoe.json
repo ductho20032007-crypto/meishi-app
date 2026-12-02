@@ -1,0 +1,76 @@
+{
+  "id": "20261202-cwdsoe",
+  "status": "done",
+  "ocrBy": "gemini",
+  "ocrError": null,
+  "name": "佐藤 健一",
+  "nameKana": "さとう けんいち",
+  "nameLatin": "Kenichi Sato",
+  "companyId": "c-typwqod3",
+  "companyRaw": "株式会社サンプル物産",
+  "deptPath": [
+    "営業本部",
+    "第二営業部"
+  ],
+  "title": "部長",
+  "rank": 4,
+  "reportsTo": null,
+  "phones": [
+    {
+      "type": "office",
+      "value": "03-5555-0101"
+    },
+    {
+      "type": "fax",
+      "value": "03-5555-0102"
+    },
+    {
+      "type": "mobile",
+      "value": "090-0000-1111"
+    }
+  ],
+  "emails": [
+    "k.sato@sample-bussan.example.jp"
+  ],
+  "address": "〒100-0001 東京都千代田区千代田9-9-9 サンプルビル5F",
+  "website": "https://www.sample-bussan.example.jp",
+  "memo": "Key contact",
+  "tags": [],
+  "metAt": "2026-11-05",
+  "metPlace": "東京ビッグサイト",
+  "hasBack": false,
+  "thumb": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAeADADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDrfmZ2AbAGO1Ltb/nofyFMdXbeI5PLbI5257VH5N1/z+D/AL8j/GkBPtb/AJ6H8hRtb/nofyFQeTdf8/g/78j/ABo8m6/5/B/35H+NAE+1v+eh/IUnzKy5bIJx09qh8m6/5/B/35H+NTt96P6/0NAAv33+o/lTqbtbcSrAZ9RmjEn95f8Avn/69ADqKbiT+8v/AHz/APXoxJ/eX/vn/wCvQA6mv95P97+hoxJ/eX/vn/69G1iylmBAOeBj+tAH/9k=",
+  "createdAt": "2026-11-10T01:00:00.000Z",
+  "updatedAt": "2026-11-10T01:17:17.000Z",
+  "ocrSnapshot": {
+    "name": "佐藤 健一",
+    "nameKana": "さとう けんいち",
+    "nameLatin": "Kenichi Sato",
+    "companyRaw": "株式会社サンプル物産",
+    "deptPath": [
+      "営業本部",
+      "第二営業部"
+    ],
+    "title": "部長",
+    "rank": 4,
+    "phones": [
+      {
+        "type": "office",
+        "value": "03-5555-0101"
+      },
+      {
+        "type": "fax",
+        "value": "03-5555-0102"
+      },
+      {
+        "type": "mobile",
+        "value": "090-0000-1111"
+      }
+    ],
+    "emails": [
+      "k.sato@sample-bussan.example.jp"
+    ],
+    "address": "〒100-0001 東京都千代田区千代田9-9-9 サンプルビル5F",
+    "website": "https://www.sample-bussan.example.jp"
+  }
+}

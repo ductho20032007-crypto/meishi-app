@@ -5,6 +5,7 @@ import BottomNav from './components/BottomNav.vue'
 import Banner from './components/Banner.vue'
 import { hasKeys } from './services/settings.js'
 import { startStatus, stopStatus, syncNow } from './stores/status.js'
+import { requestPersist } from './services/storage.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,6 +20,8 @@ const onVisible = () => { if (document.visibilityState === 'visible') run() }
 onMounted(async () => {
   startStatus()
   await router.isReady()
+  // keep IndexedDB from being evicted (asks only when not persisted yet; failures ignored — spec §10.4)
+  if (hasKeys()) requestPersist().catch(() => {})
   run()
   window.addEventListener('online', run)
   document.addEventListener('visibilitychange', onVisible)

@@ -1,0 +1,66 @@
+{
+  "id": "20261202-kci8hv",
+  "status": "done",
+  "ocrBy": "gemini",
+  "ocrError": null,
+  "name": "Nguyễn Thị Lan",
+  "nameKana": "",
+  "nameLatin": "Nguyen Thi Lan",
+  "companyId": "c-pd0nta0d",
+  "companyRaw": "Công ty TNHH Mẫu Việt",
+  "deptPath": [
+    "Phòng Kinh doanh"
+  ],
+  "title": "Trưởng phòng",
+  "rank": 4,
+  "reportsTo": null,
+  "phones": [
+    {
+      "type": "mobile",
+      "value": "+84 90 000 1234"
+    },
+    {
+      "type": "office",
+      "value": "028 3999 0000"
+    }
+  ],
+  "emails": [
+    "lan.nguyen@mauviet.example.vn"
+  ],
+  "address": "Tầng 3, 99 Đường Mẫu, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh",
+  "website": "mauviet.example.vn",
+  "memo": "",
+  "tags": [],
+  "metAt": "2026-11-06",
+  "metPlace": "TP.HCM",
+  "hasBack": true,
+  "thumb": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAeADADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDq/mZ2AbAHtS7W/wCeh/IUx1dt4jk8tsjnbntUfk3X/P2P+/I/xqhE+1v+eh/IUbW/56H8hUHk3X/P2P8AvyP8aPJuv+fsf9+R/jQBPtb/AJ6H8hSfMrLlsgnHT2qHybr/AJ+x/wB+R/jUzfej+v8AQ0AKv33+o/lTqZtbcSrAZ9Rmlw/95f8Avn/69ADqKbh/7y/98/8A16MP/eX/AL5/+vQA6mv95P8Ae/oaMP8A3l/75/8Ar0m1iwLMDg54H/16AP/Z",
+  "createdAt": "2026-11-10T01:03:03.000Z",
+  "updatedAt": "2026-11-10T01:05:05.000Z",
+  "ocrSnapshot": {
+    "name": "Nguyễn Thị Lan",
+    "nameKana": "",
+    "nameLatin": "Nguyen Thi Lan",
+    "companyRaw": "Công ty TNHH Mẫu Việt",
+    "deptPath": [
+      "Phòng Kinh doanh"
+    ],
+    "title": "Trưởng phòng",
+    "rank": 4,
+    "phones": [
+      {
+        "type": "mobile",
+        "value": "+84 90 000 1234"
+      },
+      {
+        "type": "office",
+        "value": "028 3999 0000"
+      }
+    ],
+    "emails": [
+      "lan.nguyen@mauviet.example.vn"
+    ],
+    "address": "Tầng 3, 99 Đường Mẫu, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh",
+    "website": "mauviet.example.vn"
+  }
+}
