@@ -86,8 +86,8 @@ const rankLabel = r => RANK_LABELS[r]?.[locale.value] || RANK_LABELS[r]?.en || '
 .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid #ECEEF2; }
 .tr { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 10px; padding: 10px 16px; border-bottom: 1px solid #ECEEF2; background: var(--surface); }
 .col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.jp { font: 600 16px 'Noto Sans JP', sans-serif; color: var(--ink); overflow-wrap: anywhere; }
-.rd { font: 400 11px 'Noto Sans JP', sans-serif; color: var(--muted); overflow-wrap: anywhere; }
+.jp { font: 600 16px var(--font-ja); color: var(--ink); overflow-wrap: anywhere; }
+.rd { font: 400 11px var(--font-ja); color: var(--muted); overflow-wrap: anywhere; }
 .vn { font-size: 14px; font-weight: 600; color: var(--accent-ink); overflow-wrap: anywhere; }
 .en { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .empty { padding: 32px 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; }

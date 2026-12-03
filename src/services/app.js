@@ -6,6 +6,7 @@ import { createGemini } from './gemini.js'
 import { createSync } from './sync.js'
 import { createRepo } from './repo.js'
 import { validateCardAi } from './validateAi.js'
+import { deviceId } from './device.js'
 import { i18n } from '../i18n/index.js'
 
 let app = null
@@ -18,7 +19,7 @@ export function getApp() {
     const sync = createSync({ db, gh })
     // AI validation messages are written in the UI language current when the check runs
     const validateAi = (card, { signal } = {}) => validateCardAi(gemini, card, { locale: i18n.global.locale.value, signal })
-    app = { db, gh, gemini, sync, repo: createRepo({ db, sync, gemini, validateAi }) }
+    app = { db, gh, gemini, sync, repo: createRepo({ db, sync, gemini, validateAi, device: deviceId() }) }
   }
   return app
 }

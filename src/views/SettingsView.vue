@@ -12,6 +12,7 @@ import { db } from '../services/db.js'
 import { persistState, isStandalone } from '../services/storage.js'
 import { exportAll as exportCards } from '../services/exportData.js'
 import { status, syncNow, resetStatus, retryUploads } from '../stores/status.js'
+import { useQuota } from '../composables/useQuota.js'
 
 const { t, locale } = useI18n()
 const cfg = getConfig()
@@ -39,6 +40,13 @@ const ghShown = computed(() => (status.error === 'auth' || status.error === 'rep
 const gkShown = computed(() => status.ocr?.error ? { state: 'fail', kind: status.ocr.error } : conn.gemini)
 const stateLine = x => x.pingOk ? t('settings.syncFailed', { reason: errText(x.kind) })
   : x.state === 'fail' ? `${stateText('fail')} · ${errText(x.kind)}` : stateText(x.state)
+
+// ---- Gemini daily quota gate ----
+const quota = useQuota()
+async function tryNow() {
+  try { await getApp().repo.clearQuotaGate() } catch (e) { console.warn('clearQuotaGate', e?.kind || e) }
+  syncNow({ force: true })
+}
 
 // ---- model ----
 const model = ref(cfg.model || '')
@@ -120,6 +128,10 @@ onMounted(() => { test('github'); test('gemini'); refreshPersist().catch(() => {
           <span>{{ stateLine(gkShown) }}</span>
         </span>
         <button type="button" class="btn" :disabled="conn.gemini.state === 'checking'" @click="test('gemini')">{{ t('settings.test') }}</button>
+      </div>
+      <div v-if="quota.until.value" class="status-row" role="status">
+        <span class="quota-line"><Icon name="clock" :size="16" />{{ t('settings.quotaLine', { time: quota.time.value }) }}</span>
+        <button type="button" class="btn" @click="tryNow">{{ t('settings.tryNow') }}</button>
       </div>
       <label class="field">
         <span class="lbl">{{ t('settings.model') }}</span>
@@ -211,6 +223,8 @@ onMounted(() => { test('github'); test('gemini'); refreshPersist().catch(() => {
 .btns .btn { padding: 0 10px; }
 .grow { flex: 1; }
 .grow2 { flex: 1.6; }
+.quota-line { display: flex; align-items: flex-start; gap: 6px; min-width: 0; font-size: 13px; font-weight: 500; color: var(--warn-ink); line-height: 1.45; }
+.quota-line :deep(svg) { flex: none; margin-top: 1px; }
 .err-line { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--danger); }
 .link { flex-direction: row; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); min-height: 64px; }
 .tile { width: 40px; height: 40px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }

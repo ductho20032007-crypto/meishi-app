@@ -10,6 +10,7 @@ import { status } from '../stores/status.js'
 import { getApp } from '../services/app.js'
 import { hasAiData } from '../services/validateAi.js'
 import { summarize, problemGroups } from '../lib/validationView.js'
+import { useQuota } from '../composables/useQuota.js'
 
 const props = defineProps({
   card: { type: Object, required: true },
@@ -27,6 +28,7 @@ const hasData = computed(() => hasAiData(props.card))
 const KNOWN = ['busy', 'quota', 'network', 'timeout', 'auth', 'region', 'bad_request', 'bad_response', 'model', 'other']
 const RETRY = new Set(['busy', 'quota', 'network', 'timeout'])
 const reason = k => t(`validate.ai.error.${KNOWN.includes(k) ? k : 'other'}`)
+const quota = useQuota()
 const fmt = computed(() => new Intl.DateTimeFormat(locale.value, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))
 
 // { tone: busy|ok|warn|bad|muted, text }
@@ -34,6 +36,7 @@ const aiLine = computed(() => {
   const a = ai.value
   if (running.value) return { tone: 'busy', text: t('validate.ai.pending') }
   if (a?.status === 'pending') {
+    if (quota.until.value) return { tone: 'warn', text: quota.text.value }
     if (a.error) return RETRY.has(a.error) ? { tone: 'warn', text: t('validate.ai.retry', { reason: reason(a.error) }) } : { tone: 'bad', text: t('validate.ai.failed', { reason: reason(a.error) }) }
     return { tone: 'busy', text: t('validate.ai.queued') }
   }
@@ -50,10 +53,13 @@ const aiLine = computed(() => {
 const busy = computed(() => running.value || queued.value || (ai.value?.status === 'pending' && !ai.value?.error))
 const canCheck = computed(() => hasData.value && props.card.status === 'done' && !busy.value)
 
+// daily quota used up: explain when the check will run instead of calling Gemini
+const why = e => (e?.kind === 'daily_quota' ? quota.errorText(e) : reason(e?.kind))
 function checkAgain() {
+  if (quota.until.value) { emit('toast', quota.text.value); return }
   let p
-  try { p = getApp().repo.validateAi(props.card.id) } catch (e) { emit('toast', reason(e?.kind)); return }
-  Promise.resolve(p).catch(e => { console.warn('validateAi', e?.kind || e); emit('toast', reason(e?.kind)) })
+  try { p = getApp().repo.validateAi(props.card.id) } catch (e) { emit('toast', why(e)); return }
+  Promise.resolve(p).catch(e => { console.warn('validateAi', e?.kind || e); emit('toast', why(e)) })
 }
 const searchHtml = computed(() => (ai.value && !ai.value.stale && typeof ai.value.searchEntryPoint === 'string' ? ai.value.searchEntryPoint : ''))
 </script>

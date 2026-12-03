@@ -23,7 +23,16 @@ export function merge3(base, local, remote) {
 // Fields the app maintains itself: resolved automatically, never shown to the user as a conflict.
 const OCR_STATE = ['status', 'ocrBy', 'ocrError', 'ocrSnapshot', 'rereadFrom']
 const NON_EMPTY = ['thumb', 'hasBack']
-export const INTERNAL_FIELDS = [...OCR_STATE, ...NON_EMPTY, 'createdAt', 'updatedAt', 'validation']
+export const INTERNAL_FIELDS = [...OCR_STATE, ...NON_EMPTY, 'createdAt', 'updatedAt', 'validation', 'ocrLock']
+// cross-device OCR / AI lock { device, at, kind }: the newer `at` wins. A lock on one side only (the other side
+// released it) is kept only when it is newer than the base's lock, i.e. taken after the release; otherwise released.
+const lockAt = l => (l && typeof l === 'object' && typeof l.at === 'string' ? l.at : '')
+export function mergeLock(base, local, remote) {
+  const b = lockAt(base), l = lockAt(local), r = lockAt(remote)
+  if (l && r) return l >= r ? local : remote
+  const one = l ? local : r ? remote : null
+  return one && lockAt(one) > b ? one : undefined
+}
 const filled = v => v != null && v !== '' && v !== false
 // v1.1 duplicate bookkeeping: arrays only ever grow in the app (no unlink), so a sync merge is a plain union
 // (never drops an entry one side still has: previousImages lists image files that must not be orphaned).
@@ -54,6 +63,10 @@ export function mergeRecords(base, local, remote) {
       if (k in (src || {})) merged[k] = src[k]; else delete merged[k]
     } else if (NON_EMPTY.includes(k)) merged[k] = filled(local?.[k]) ? local[k] : remote?.[k]
     else if (k === 'createdAt') merged[k] = local?.[k] ?? remote?.[k]
+    else if (k === 'ocrLock') {
+      const v = mergeLock(base?.ocrLock, local?.ocrLock, remote?.ocrLock)
+      if (v === undefined) delete merged[k]; else merged[k] = v
+    }
   }
   // OCR state fields move together: if the remote's status won, take all of them from the remote
   if (ocrFromRemote && conflicts.some(k => OCR_STATE.includes(k))) {

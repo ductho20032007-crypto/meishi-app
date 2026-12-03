@@ -531,11 +531,11 @@ const allPeople = computed(() => {
 /* person cards */
 .av {
   width: 40px; height: 40px; flex: none; border-radius: 20px; background: var(--accent-soft); color: var(--accent-ink);
-  display: grid; place-items: center; font: 700 15px 'Noto Sans JP', var(--font);
+  display: grid; place-items: center; font: 700 15px var(--font-ja);
 }
 .av.sm { width: 34px; height: 34px; font-size: 14px; }
 .av.ph { background: transparent; border: 1.5px dashed var(--faint); color: var(--muted); }
-.nm { font: 600 15px 'Noto Sans JP', var(--font); overflow-wrap: anywhere; }
+.nm { font: 600 15px var(--font-ja); overflow-wrap: anywhere; }
 .nm-note { margin-left: 4px; font-weight: 400; font-size: 12px; color: var(--muted); }
 .tt { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .ptxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; }
@@ -568,7 +568,7 @@ const allPeople = computed(() => {
   width: 100%; min-height: 56px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-2); padding: 8px 6px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; color: var(--ink); font: inherit;
 }
-.box .bn { font: 600 13px 'Noto Sans JP', var(--font); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box .bn { font: 600 13px var(--font-ja); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .box .bm { font-size: 11px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .box.root { width: 200px; max-width: 100%; margin: 0 auto; background: var(--ink); border-color: var(--ink); color: #FFFFFF; padding: 10px 8px; }
 .box.root .bn { font-size: 14px; }
@@ -627,7 +627,7 @@ a.prow:hover, button.prow:hover { border-color: #8FA8EA; color: var(--ink); }
 .segs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .segsep { color: var(--faint); }
 .seg { display: inline-flex; align-items: center; height: 36px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface); padding-left: 10px; max-width: 100%; }
-.seg input { border: 0; background: transparent; min-width: 3em; max-width: 60vw; font-size: 14px; padding: 0; height: 34px; font-family: 'Noto Sans JP', var(--font); }
+.seg input { border: 0; background: transparent; min-width: 3em; max-width: 60vw; font-size: 14px; padding: 0; height: 34px; font-family: var(--font-ja); }
 .seg input:focus { outline: none; }
 .seg:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 .segx.hit::before { width: 100%; }

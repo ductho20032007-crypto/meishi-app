@@ -20,6 +20,8 @@ import DuplicatePanel from '../components/DuplicatePanel.vue'
 import CardThumb from '../components/CardThumb.vue'
 import { useImageUrls } from '../composables/useImageUrls.js'
 import { takeFlash, wasRemoved } from '../stores/flash.js'
+import { useQuota } from '../composables/useQuota.js'
+import LoadingBlock from '../components/LoadingBlock.vue'
 
 const props = defineProps({ id: { type: String, required: true } })
 const { t, locale } = useI18n()
@@ -100,10 +102,10 @@ function saveVCard() {
 // ---- copy + toast ----
 const toast = ref('')
 let toastTimer = null
-function showToast(msg) {
+function showToast(msg, ms = String(msg).length > 50 ? 4000 : 1800) {   // long messages stay longer
   toast.value = msg
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { toast.value = '' }, 1800)
+  toastTimer = setTimeout(() => { toast.value = '' }, ms)
 }
 onBeforeUnmount(() => clearTimeout(toastTimer))
 { const f = takeFlash(); if (f) showToast(f) }   // message of the action that navigated here (overwrite / merge)
@@ -135,13 +137,18 @@ const byLine = computed(() => {
 // ---- OCR state ----
 const running = computed(() => status.ocr?.runningId === props.id)
 const queued = computed(() => (status.ocr?.queued || []).includes(props.id))
-const pendingTitle = computed(() => running.value ? t('detail.reading') : queued.value ? t('detail.queued') : t('detail.pendingTitle'))
-const ocrErr = computed(() => (pending.value && card.value?.ocrError && !running.value) ? t('detail.ocrError', { reason: t(errorKey(card.value.ocrError)) }) : '')
+// Gemini daily quota used up: the card waits for the reset (shown instead of "waiting"; Read again explains)
+const quota = useQuota()
+const gated = computed(() => !!quota.until.value && !running.value)
+const pendingTitle = computed(() => running.value ? t('detail.reading') : gated.value ? quota.text.value : queued.value ? t('detail.queued') : t('detail.pendingTitle'))
+const ocrErr = computed(() => (pending.value && card.value?.ocrError && !running.value && !gated.value) ? t('detail.ocrError', { reason: t(errorKey(card.value.ocrError)) }) : '')
+const why = e => (e?.kind === 'daily_quota' ? quota.errorText(e) : t(errorKey(e?.kind)))
 function reread() {
+  if (quota.until.value) { showToast(quota.text.value, 4000); return }
   if (!pending.value && !window.confirm(t('detail.rereadConfirm'))) return
   let p
-  try { p = getApp().repo.reread(props.id) } catch (e) { showToast(t(errorKey(e?.kind))); return }
-  Promise.resolve(p).catch(e => { console.warn('reread', e?.kind || e); showToast(t(errorKey(e?.kind))) })
+  try { p = getApp().repo.reread(props.id) } catch (e) { showToast(why(e), 4000); return }
+  Promise.resolve(p).catch(e => { console.warn('reread', e?.kind || e); showToast(why(e), 4000) })
 }
 
 // ---- validation (local results computed live: the stored copy may lag after a sync) ----
@@ -205,7 +212,10 @@ function back() {
       <RouterLink v-if="card" :to="`/card/${id}/edit`" class="edit"><Icon name="edit" :size="18" />{{ t('detail.edit') }}</RouterLink>
     </header>
 
-    <div v-if="data && !card && !wasRemoved(id)" class="missing">
+    <!-- until the first local read resolved: placeholder (no "(no name)" / "not found" flash) -->
+    <LoadingBlock v-if="data === undefined" photo />
+
+    <div v-else-if="!card && !wasRemoved(id)" class="missing">
       <p class="hint">{{ t('detail.notFound') }}</p>
       <RouterLink to="/" class="btn">{{ t('detail.toList') }}</RouterLink>
     </div>

@@ -102,7 +102,7 @@ const companiesUi = reactive({ q: '' })
 .row:hover { background: #F8F9FB; color: var(--ink); }
 .tile {
   width: 44px; height: 44px; flex: none; border-radius: 12px; display: grid; place-items: center;
-  font-size: 17px; font-weight: 700; font-family: 'Noto Sans JP', var(--font);
+  font-size: 17px; font-weight: 700; font-family: var(--font-ja);
 }
 .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .name { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

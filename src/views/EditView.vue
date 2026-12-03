@@ -14,6 +14,7 @@ import { cardTags } from '../lib/listing.js'
 import { aiFilled, aiItem, aiCompany, diffPatch } from '../lib/aiFields.js'
 import { validateLocal } from '../lib/validate.js'
 import { hintsByField, entryText } from '../lib/validationView.js'
+import LoadingBlock from '../components/LoadingBlock.vue'
 
 const props = defineProps({ id: { type: String, required: true } })
 const { t, locale } = useI18n()
@@ -181,7 +182,8 @@ function leave() {
       <button type="button" class="hbtn strong" :disabled="!original || saving" @click="save">{{ saving ? t('edit.saving') : t('common.save') }}</button>
     </header>
 
-    <div v-if="original === null" class="missing">
+    <LoadingBlock v-if="original === undefined" :lines="5" />
+    <div v-else-if="original === null" class="missing">
       <p class="hint">{{ t('detail.notFound') }}</p>
       <RouterLink to="/" class="btn">{{ t('detail.toList') }}</RouterLink>
     </div>
@@ -350,7 +352,7 @@ function leave() {
   padding-left: 10px; max-width: 100%;
 }
 .seg.ocr { border-color: #8FA8EA; background: #F7F9FE; }
-.seg input { border: 0; background: transparent; min-width: 3em; max-width: 60vw; font-size: 14px; padding: 0; height: 34px; font-family: 'Noto Sans JP', var(--font); }
+.seg input { border: 0; background: transparent; min-width: 3em; max-width: 60vw; font-size: 14px; padding: 0; height: 34px; font-family: var(--font-ja); }
 .seg input:focus { outline: none; }
 .seg:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 .segx.hit::before { width: 100%; }   /* grow the target vertically only: never over the level input */

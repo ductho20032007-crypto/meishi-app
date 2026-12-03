@@ -5,19 +5,21 @@ import { db } from '../services/db.js'
 import { hasKeys } from '../services/settings.js'
 import { getApp } from '../services/app.js'
 import { outboxProblems } from '../services/sync.js'
+import { countEntities } from '../lib/outboxEntities.js'
 
 export const status = reactive({
   online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
   syncing: false,
   lastSyncAt: null,          // ISO string, persisted in db.meta('lastSyncAt')
   error: null,               // kind of the last sync error: auth | repomissing | ratelimit | server | network | other
-  outboxCount: 0,
+  outboxCount: 0,            // distinct cards / companies with changes not uploaded yet (images count with their card)
+  outboxRows: 0,             // raw outbox rows (files)
   conflictCount: 0,
   pendingCount: 0,           // cards waiting for OCR
-  erroredCount: 0,           // outbox items whose last upload failed (retried every sync)
-  heldCount: 0,              // outbox items waiting for another item (an image copy, a card in conflict)
+  erroredCount: 0,           // cards / companies with an upload that failed (retried every sync)
+  heldCount: 0,              // cards / companies whose upload waits for another item (an image copy, a card in conflict)
   problems: { errored: [], held: [] },   // sync.outboxProblems(): [{ path, error }] / [{ path, waitingFor }]
-  ocr: { runningId: null, queued: [], error: null, aiRunningId: null, aiQueued: [] }  // repo.ocrState (OCR + AI validation queue)
+  ocr: { runningId: null, queued: [], error: null, aiRunningId: null, aiQueued: [], quotaUntil: null }  // repo.ocrState (OCR + AI validation queue)
 })
 
 const SYNC_KINDS = new Set(['auth', 'repomissing', 'ratelimit', 'server', 'network'])
@@ -39,7 +41,7 @@ function bindApp() {
 }
 function unbind() {
   unbindOcr?.(); unbindOcr = null; boundRepo = null
-  status.ocr = { runningId: null, queued: [], error: null, aiRunningId: null, aiQueued: [] }
+  status.ocr = { runningId: null, queued: [], error: null, aiRunningId: null, aiQueued: [], quotaUntil: null }
 }
 
 // Starts the live counters once (outbox, conflicts, pending OCR, last sync time).
@@ -49,16 +51,16 @@ const setOffline = () => { status.online = false }
 export function startStatus() {
   if (sub) return
   sub = liveQuery(async () => ({
-    outbox: await db.outbox.count(),
+    outbox: await db.outbox.toArray(),
     conflicts: await db.conflicts.count(),
     pending: await db.cards.where('status').equals('pending').count(),
     problems: await outboxProblems(db),
     last: (await db.meta.get('lastSyncAt'))?.value ?? null
   })).subscribe({
     next: v => {
-      status.outboxCount = v.outbox; status.conflictCount = v.conflicts
+      status.outboxCount = countEntities(v.outbox); status.outboxRows = v.outbox.length; status.conflictCount = v.conflicts
       status.pendingCount = v.pending; status.lastSyncAt = v.last
-      status.problems = v.problems; status.erroredCount = v.problems.errored.length; status.heldCount = v.problems.held.length
+      status.problems = v.problems; status.erroredCount = countEntities(v.problems.errored); status.heldCount = countEntities(v.problems.held)
     },
     error: e => console.error('status liveQuery', e)
   })

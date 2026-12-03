@@ -11,6 +11,7 @@ import { errorKey } from '../i18n/errors.js'
 import { cardTags, filterCards, sortCards, groupByMonth } from '../lib/listing.js'
 import LevelIcon from '../components/LevelIcon.vue'
 import { duplicateIndex } from '../lib/duplicates.js'
+import { useQuota } from '../composables/useQuota.js'
 
 const { t, locale } = useI18n()
 const cards = useLive(() => db.cards.toArray(), null)
@@ -57,7 +58,8 @@ const clearFilters = () => { ui.q = ''; ui.chip = 'all' }
 // ---- row text ----
 const lineDept = c => [(c.deptPath || []).join(' '), c.title].filter(Boolean).join(' · ')
 const isReading = c => status.ocr?.runningId === c.id
-const pendingLine = c => c.ocrError ? t(errorKey(c.ocrError)) : t('list.waiting')
+const quota = useQuota()
+const pendingLine = c => quota.until.value ? quota.text.value : c.ocrError ? t(errorKey(c.ocrError)) : t('list.waiting')
 
 // ---- sync button ----
 const timeFmt = computed(() => new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit' }))

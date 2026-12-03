@@ -7,9 +7,11 @@ import { status, retryUploads } from '../stores/status.js'
 import { errorKey } from '../i18n/errors.js'
 import Icon from './Icon.vue'
 import ConflictDialog from './ConflictDialog.vue'
+import { useQuota } from '../composables/useQuota.js'
 
 const { t } = useI18n()
 const route = useRoute()
+const quota = useQuota()
 const OCR_FATAL = { auth: 'banner.ocrAuth', region: 'banner.ocrRegion', bad_request: 'banner.ocrBadRequest' }
 
 const notice = computed(() => {
@@ -19,6 +21,8 @@ const notice = computed(() => {
   if (OCR_FATAL[o]) return { id: `ocr-${o}`, tone: 'danger', icon: 'alert', text: t(OCR_FATAL[o]), action: o === 'auth' }
   if (!status.online) return { id: 'offline', tone: 'soft', icon: 'wifiOff', text: t('banner.offline') }
   if (e) return { id: e, tone: 'soft', icon: 'sync', text: t(`banner.${e === 'ratelimit' || e === 'server' || e === 'network' ? e : 'other'}`) }
+  // Gemini daily quota used up: cards stay pending until the reset (Settings has "Try now")
+  if (quota.text.value) return { id: 'quota', tone: 'warn', icon: 'clock', text: quota.text.value, action: true }
   if (status.conflictCount > 0) return { id: 'conflicts', tone: 'warn', icon: 'alert', text: t('banner.conflicts', status.conflictCount) }
   if (status.erroredCount > 0) {
     const n = status.erroredCount

@@ -22,7 +22,11 @@
   --danger-line: #F2B8B5;
   --radius: 12px;
   --radius-card: 16px;
-  --font: Inter, 'Noto Sans JP', system-ui, sans-serif;
+  /* Latin: Inter (Google Fonts, an enhancement). Japanese: the system fonts first (offline / no subset download, and
+     layout never waits for or depends on Noto metrics: line-height is unitless, rows use min-height); Noto Sans JP
+     from Google Fonts only where no system Japanese font exists (it is downloaded only when actually used). */
+  --font-ja: system-ui, -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', sans-serif;
+  --font: Inter, system-ui, -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', sans-serif;
   --nav-h: 64px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);

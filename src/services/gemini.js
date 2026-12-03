@@ -1,7 +1,9 @@
 // src/services/gemini.js
 import { matchTitle } from '../lib/rank.js'
 import { sameValue } from '../lib/values.js'
-export class GeminiError extends Error { constructor(kind, status, message) { super(message); this.kind = kind; this.status = status } }
+import { isDailyQuotaBody } from '../lib/quota.js'
+// daily: a 'quota' error whose body says a per-day limit was exceeded (see lib/quota.js); per-minute 429s are not
+export class GeminiError extends Error { constructor(kind, status, message, daily = false) { super(message); this.kind = kind; this.status = status; if (daily) this.daily = true } }
 const STR = { type: 'STRING' }
 export const OCR_SCHEMA = {
   type: 'OBJECT',
@@ -48,7 +50,7 @@ export function classifyError(status, body, statusText = '') {
   else if (status === 404 || st === 'NOT_FOUND' || MISSING.test(msg)) kind = 'model'
   else if (status === 400) kind = 'bad_request'
   else kind = 'other'
-  return new GeminiError(kind, status, msg)
+  return new GeminiError(kind, status, msg, kind === 'quota' && isDailyQuotaBody(body))
 }
 
 function makeSignal(user, timeoutMs) {
@@ -104,18 +106,20 @@ export function createGemini({ key, model, fetch = globalThis.fetch.bind(globalT
   // nextOnBadRequest: a 400 bad_request (not auth/region) tries the next model too (AI validation: a model may not
   // support grounding); the last one is thrown when every model failed. Resolves { value, model }.
   async function callGemini({ body, parse, thinking = false, signal, nextOnBadRequest = false }) {
-    let busy = null, quota = null, last = null
+    let busy = null, quota = null, last = null, allDaily = true
     for (const m of models) {
       try { return { value: parse(await withRetry(m, body, { thinking, signal }), m), model: m } }
       catch (e) {
         if (e.kind === 'busy' || e.kind === 'timeout') busy = e // timeout: next model, never retried on the same one
-        else if (e.kind === 'quota') quota = e // quotas are per model: try the next one
+        else if (e.kind === 'quota') { quota = e; if (!e.daily) allDaily = false } // quotas are per model: try the next one
         else if (e.kind !== 'model' && e.kind !== 'bad_response' && !(nextOnBadRequest && e.kind === 'bad_request')) throw e
         last = e
       }
     }
     if (busy) throw busy.kind === 'busy' ? busy : new GeminiError('busy', 0, busy.message)
-    throw quota || last
+    // daily only when every model that answered with a quota error said "per day" (one per-minute 429 = retry soon)
+    if (quota) throw new GeminiError('quota', quota.status, quota.message, allDaily && !!quota.daily)
+    throw last
   }
   function parse(j) {
     const c = j?.candidates?.[0]

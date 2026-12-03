@@ -10,6 +10,7 @@
     "settings": "Settings"
   },
   "common": {
+    "loading": "Loading…",
     "close": "Close",
     "dismiss": "Dismiss",
     "retry": "Try again",
@@ -22,6 +23,7 @@
     "empty": "(empty)"
   },
   "banner": {
+    "dailyQuota": "Gemini daily quota used up — cards will be read after {time}",
     "auth": "Can't sync — the key has expired or lost access. Scan the setup QR again.",
     "repomissing": "Can't sync — the data repository was not found or the key has no access. Scan the setup QR again.",
     "ratelimit": "GitHub is limiting requests. Sync will resume shortly.",
@@ -38,6 +40,7 @@
     "retry": "Retry"
   },
   "errors": {
+    "daily_quota": "Gemini daily quota used up — try again later",
     "auth": "Key invalid or expired",
     "repomissing": "Repository not found or no access",
     "notfound": "Not found",
@@ -84,6 +87,8 @@
     "titlesHint": "Works without setup and offline."
   },
   "settings": {
+    "quotaLine": "Daily quota used up — cards will be read after {time}.",
+    "tryNow": "Try now",
     "title": "Settings",
     "lang": "Display language",
     "langHint": "Saved per device. Card contents are kept as-is, not translated.",
@@ -102,7 +107,7 @@
     "sync": "Sync & export",
     "last": "Last synced",
     "never": "Never",
-    "queue": "Pending uploads",
+    "queue": "Cards / companies to upload",
     "conflicts": "Conflicts",
     "ocr": "Waiting to be read",
     "syncNow": "Sync now",
@@ -125,7 +130,7 @@
     "titlesHint": "Japanese job titles with Vietnamese and English equivalents",
     "removeConfirmClean": "Remove the keys and all local data from this device? Everything is already synced.",
     "syncFailed": "Connection test passed, but sync failed: {reason}",
-    "aiPrivacy": "Company information on a card (company name, website, email domains, address, office/fax numbers, departments) is checked with Gemini using Google Search. Personal data — names, mobile numbers, the part of an email before @, notes and photos — is never sent for this check.",
+    "aiPrivacy": "Company information on a card (company name, website, email domains, address, office/fax numbers, departments) is checked with Gemini using Google Search. Personal data — names, mobile numbers, the part of an email before {'@'}, notes and photos — is never sent for this check.",
     "uploadErrors": "Can't upload",
     "uploadHeld": "Waiting for another upload",
     "waitingFor": "waits for {path}",
