@@ -7,7 +7,7 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <div class="loading" role="status" aria-busy="true" data-testid="loading">
+  <div class="loading" role="status" data-testid="loading">
     <span class="visually-hidden">{{ t('common.loading') }}</span>
     <div v-if="photo" class="sk photo" aria-hidden="true" />
     <div class="sk title" aria-hidden="true" />

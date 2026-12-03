@@ -33,3 +33,19 @@ describe('daily quota', () => {
     await expect(createGemini({ key: 'K', fetch, sleep }).extract([])).rejects.toMatchObject({ kind: 'quota', daily: true })
   })
 })
+
+describe('daily only when every answering model is out for the day', () => {
+  const bad = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'not json' }] }, finishReason: 'STOP' }] }), { status: 200 })
+  const missing = () => new Response(JSON.stringify({ error: { code: 404, status: 'NOT_FOUND', message: 'model not found' } }), { status: 404 })
+  const run = seq => { let i = 0; const fetch = vi.fn(async () => seq[i++]()); return createGemini({ key: 'K', model: ['m1', 'm2'], fetch, sleep }).extract([]).catch(e => e) }
+  it('[daily, bad_response] -> not daily', async () => {
+    const e = await run([() => q429(DAY), bad])
+    expect(e.kind).toBe('quota'); expect(e.daily).toBeUndefined()
+  })
+  it('[daily, daily] -> daily', async () => {
+    expect(await run([() => q429(DAY), () => q429(DAY)])).toMatchObject({ kind: 'quota', daily: true })
+  })
+  it('[daily, model missing] -> daily', async () => {
+    expect(await run([() => q429(DAY), missing])).toMatchObject({ kind: 'quota', daily: true })
+  })
+})

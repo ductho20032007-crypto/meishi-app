@@ -6,7 +6,7 @@ import { createRepo, QUOTA_KEY } from '../../src/services/repo.js'
 import { createSync } from '../../src/services/sync.js'
 import { createGemini, GeminiError } from '../../src/services/gemini.js'
 import { mergeRecords } from '../../src/lib/merge.js'
-import { fakeGh, img, unjson64 } from './dupHarness.js'
+import { fakeGh, img, unjson64, offline } from './dupHarness.js'
 
 let n = 0
 const OCR = { name: '山田 太郎', companyRaw: 'ABC商事株式会社', deptPath: [], title: '課長', rank: 5, phones: [], emails: [] }
@@ -29,6 +29,7 @@ function device({ gh = fakeGh(), id = 'dev-a', extract, validate = null, clk = c
   return { db, gh, sync, gemini, validateAi, repo, clk }
 }
 const card = async (db, id) => db.cards.get(id)
+const remoteLock = (gh, id) => unjson64(gh.files.get(`cards/${id}.json`).content).ocrLock
 
 describe('daily quota gate', () => {
   it('per-day quota on every model closes the gate until next Pacific midnight; no calls while closed', async () => {
@@ -119,6 +120,60 @@ describe('daily quota gate', () => {
   })
 })
 
+describe('daily quota gate: timing', () => {
+  it('a per-day 429 within 30 min after a Pacific midnight gates only 15 min', async () => {
+    const d = device({ clk: clock('2026-12-03T08:10:00Z'), extract: async () => { throw daily() } })   // 00:10 PST
+    const id = await d.repo.createCard({ front: img('f') })
+    await d.repo.runOcr(id)
+    expect(d.repo.ocrState.get().quotaUntil).toBe('2026-12-03T08:25:00.000Z')
+    d.repo.dispose()
+  })
+  it('an expired gate is opened (banner clears) when jobs resume', async () => {
+    const d = device({ extract: async () => { throw daily() } })
+    const id = await d.repo.createCard({ front: img('f') })
+    await d.repo.runOcr(id)
+    expect(d.repo.ocrState.get().quotaUntil).not.toBeNull()
+    d.gemini.extract.mockImplementation(async () => ({ ...OCR }))
+    d.clk.set('2026-12-04T08:01:00Z')
+    await d.repo.processPending()
+    expect(d.repo.ocrState.get().quotaUntil).toBeNull()
+    await d.repo.idle()
+    expect((await card(d.db, id)).status).toBe('done')
+    d.repo.dispose()
+  })
+  it('a persisted gate more than 25 h ahead is ignored', async () => {
+    const clk = clock('2026-12-03T10:00:00Z')
+    const db = openDb(`ql-${++n}-${Math.random()}`)
+    await db.meta.put({ key: QUOTA_KEY, value: '2026-12-05T08:00:00.000Z' })
+    const d = device({ db, clk })
+    expect(await d.repo.quotaGate()).toBeNull()
+    d.repo.dispose()
+    await db.meta.put({ key: QUOTA_KEY, value: '2026-12-04T08:00:00.000Z' })
+    const d2 = device({ db, clk })
+    expect(await d2.repo.quotaGate()).toBe('2026-12-04T08:00:00.000Z')
+    d2.repo.dispose()
+  })
+  it('the reopen timer fires 5 min after the gate time', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const clk = clock('2026-12-04T07:59:00Z')
+      const d = device({ clk, extract: async () => { throw daily() } })
+      const id = await d.repo.createCard({ front: img('f') })
+      await d.repo.runOcr(id)
+      expect(d.repo.ocrState.get().quotaUntil).toBe('2026-12-04T08:00:00.000Z')
+      d.gemini.extract.mockImplementation(async () => ({ ...OCR }))
+      clk.set('2026-12-04T08:04:58Z'); await vi.advanceTimersByTimeAsync(6 * 60 * 1000 - 1500)   // armed at 07:59 for 08:05
+      expect(d.repo.ocrState.get().quotaUntil).not.toBeNull()
+      clk.set('2026-12-04T08:05:01Z'); await vi.advanceTimersByTimeAsync(2000)
+      expect(d.repo.ocrState.get().quotaUntil).toBeNull()
+      vi.useRealTimers()
+      await d.repo.idle(); await tick(20); await d.repo.idle()
+      expect((await card(d.db, id)).status).toBe('done')
+      d.repo.dispose()
+    } finally { vi.useRealTimers() }
+  })
+})
+
 describe('cross-device OCR lock', () => {
   async function twoDevices({ extractA, extractB, validate } = {}) {
     const gh = fakeGh()
@@ -204,23 +259,80 @@ describe('cross-device OCR lock', () => {
     expect('ocrLock' in (await card(d.db, id))).toBe(false)
     d.repo.dispose()
   })
-  it('AI validation takes a lock (kind ai) and clears it with the result; B skips it meanwhile', async () => {
+  it('AI validation takes no lock (a double AI check only costs quota)', async () => {
     const g = gate()
     let calls = 0
     const { A, B, id } = await twoDevices({ validate: async () => { calls++; await g.p; return structuredClone(AIRES) } })
     await A.repo.runOcr(id)
     await tick(20)
-    expect((await card(A.db, id)).ocrLock).toMatchObject({ device: 'dev-a', kind: 'ai' })
-    await A.sync.push()
-    await B.sync.pull()
-    await B.repo.processPending()
-    expect(calls).toBe(1)
+    expect('ocrLock' in (await card(A.db, id))).toBe(false)
     g.open()
     await A.repo.idle()
-    const c = await card(A.db, id)
-    expect(c.validation.ai.status).toBe('done')
-    expect('ocrLock' in c).toBe(false)
+    expect((await card(A.db, id)).validation.ai.status).toBe('done')
+    expect(calls).toBe(1)
     A.repo.dispose(); B.repo.dispose()
+  })
+  it('race: a newer lock of another device merged in by the lock push wins -> this device skips', async () => {
+    const gb = gate()
+    const gh = fakeGh()
+    const clkA = clock('2026-12-03T10:00:00Z'), clkB = clock('2026-12-03T10:00:01Z')
+    const A = device({ gh, id: 'dev-a', clk: clkA })
+    const B = device({ gh, id: 'dev-b', clk: clkB, extract: async () => { await gb.p; return { ...OCR } } })
+    const id = await A.repo.createCard({ front: img('front') })
+    await A.sync.push()
+    await B.sync.pull()
+    // B takes (and pushes) its lock first; A has not pulled it and starts reading too
+    const runB = B.repo.runOcr(id)
+    await tick(30)
+    expect(remoteLock(gh, id)).toMatchObject({ device: 'dev-b' })
+    await A.repo.runOcr(id)
+    expect(A.gemini.extract).not.toHaveBeenCalled()
+    expect((await card(A.db, id))).toMatchObject({ status: 'pending', ocrLock: { device: 'dev-b' } })
+    gb.open(); await runB; await B.repo.idle()
+    expect(B.gemini.extract).toHaveBeenCalledTimes(1)
+    A.repo.dispose(); B.repo.dispose()
+  })
+  it('the result write keeps a foreign lock (only this device\'s own lock is removed)', async () => {
+    let d
+    const foreign = { device: 'dev-x', at: '2026-12-03T10:00:00.000Z', kind: 'ocr' }
+    d = device({ extract: async () => {
+      const c = await d.db.cards.get(idRef.id)
+      await d.db.cards.put({ ...c, ocrLock: foreign })   // merged in by a sync while reading
+      return { ...OCR }
+    } })
+    const idRef = {}
+    idRef.id = await d.repo.createCard({ front: img('f') })
+    await d.repo.runOcr(idRef.id)
+    const c = await card(d.db, idRef.id)
+    expect(c.status).toBe('done')
+    expect(c.ocrLock).toEqual(foreign)
+    d.repo.dispose()
+  })
+  it('offline (navigator.onLine false): no OCR attempt, no lock', async () => {
+    vi.stubGlobal('navigator', { onLine: false })
+    try {
+      const d = device()
+      const id = await d.repo.createCard({ front: img('f') })
+      await d.repo.runOcr(id)
+      await d.repo.processPending()
+      expect(d.gemini.extract).not.toHaveBeenCalled()
+      expect('ocrLock' in (await card(d.db, id))).toBe(false)
+      d.repo.dispose()
+    } finally { vi.unstubAllGlobals() }
+  })
+  it('a lock that never reached GitHub is released without an upload (outbox row removed)', async () => {
+    const d = device({ extract: async () => { throw new GeminiError('busy', 503, 'x') } })
+    const id = await d.repo.createCard({ front: img('f') })
+    await d.repo.runOcr(id)                     // first failure: ocrError 'busy' written
+    await d.sync.push()
+    expect(await d.db.outbox.count()).toBe(0)
+    const restore = offline(d.gh)               // GitHub unreachable: the lock stays local
+    await d.repo.runOcr(id)                     // same error -> release only
+    expect(d.gemini.extract).toHaveBeenCalledTimes(2)
+    expect('ocrLock' in (await card(d.db, id))).toBe(false)
+    expect(await d.db.outbox.where('path').equals(`cards/${id}.json`).count()).toBe(0)
+    restore()
+    d.repo.dispose()
   })
   it('merge policy: newer lock wins, a release beats an older lock, never a user conflict', () => {
     const base = { id: 'x', name: 'a', ocrLock: { device: 'a', at: '2026-12-03T10:00:00Z', kind: 'ocr' } }

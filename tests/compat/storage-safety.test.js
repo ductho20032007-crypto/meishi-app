@@ -25,8 +25,9 @@ const ALLOWED = {
   'src/composables/useImageUrls.js': { delete: 1 },              // Map of object URLs (memory only)
   'src/lib/detectCard.js': { delete: 1 },                        // OpenCV Mat.delete() (memory only)
   // card / company deletes and duplicate actions (user actions, one transaction with their outbox rows),
-  // outbox row removal after upload, Map deletes of running jobs, subs.clear() of listeners
-  'src/services/repo.js': { delete: 10, bulkDelete: 2, clear: 1 },
+  // outbox row removal after upload, Map deletes of running jobs, subs.clear() of listeners, and (Task 11) releaseLock:
+  // the outbox row of a card whose lock-only change never reached GitHub (record == synced base, plain ready put row)
+  'src/services/repo.js': { delete: 11, bulkDelete: 2, clear: 1 },
   'src/services/settings.js': { storageRemove: 1, clearKeys: 1 }, // set(k, null) helper; clearKeys = the 3 key entries only
   // pushed outbox rows, remote deletions on pull (never when the remote tree is empty), conflict resolution
   'src/services/sync.js': { delete: 25, bulkDelete: 1 },

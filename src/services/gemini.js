@@ -110,14 +110,16 @@ export function createGemini({ key, model, fetch = globalThis.fetch.bind(globalT
     for (const m of models) {
       try { return { value: parse(await withRetry(m, body, { thinking, signal }), m), model: m } }
       catch (e) {
+        // daily = every model that answered (a missing model did not) failed with a per-day quota error
+        if (e.kind !== 'model' && !(e.kind === 'quota' && e.daily)) allDaily = false
         if (e.kind === 'busy' || e.kind === 'timeout') busy = e // timeout: next model, never retried on the same one
-        else if (e.kind === 'quota') { quota = e; if (!e.daily) allDaily = false } // quotas are per model: try the next one
+        else if (e.kind === 'quota') quota = e // quotas are per model: try the next one
         else if (e.kind !== 'model' && e.kind !== 'bad_response' && !(nextOnBadRequest && e.kind === 'bad_request')) throw e
         last = e
       }
     }
     if (busy) throw busy.kind === 'busy' ? busy : new GeminiError('busy', 0, busy.message)
-    // daily only when every model that answered with a quota error said "per day" (one per-minute 429 = retry soon)
+    // daily only when every answering model said "per day" (a per-minute 429, bad response, ... = retry soon)
     if (quota) throw new GeminiError('quota', quota.status, quota.message, allDaily && !!quota.daily)
     throw last
   }

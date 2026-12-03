@@ -27,6 +27,18 @@ const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 export const QUOTA_KEY = 'geminiQuotaUntil'
 // a lock written by another device is honoured this long (a crashed / closed device must not block a card forever)
 export const LOCK_TTL_MS = 10 * 60 * 1000
+// after taking a lock the job waits this long for the push (another device's newer lock then wins in the merge)
+export const LOCK_PUSH_WAIT_MS = 5000
+// the gate reopens a little after the Pacific midnight (Google's reset is not to the second)
+const REOPEN_DELAY_MS = 5 * 60 * 1000
+// a per-day 429 within this long after a Pacific midnight is probably the old day's answer: short gate only
+const AFTER_RESET_MS = 30 * 60 * 1000
+const SHORT_GATE_MS = 15 * 60 * 1000
+// a persisted gate further ahead than this is bogus (clock change, corrupt value): ignored
+const MAX_GATE_MS = 25 * 3600 * 1000
+// navigator.onLine === false (browser only): no OCR / AI attempt, no lock written; jobs stay pending
+const isOffline = () => typeof navigator !== 'undefined' && navigator?.onLine === false
+const stableJson = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x))
 const randomDevice = () => `d-${Math.random().toString(36).slice(2, 10)}`
 
 // validateAi(card, { signal }) -> { model, results, sources } (services/validateAi.js validateCardAi, bound to a locale).
@@ -94,12 +106,12 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   function armGate() {
     clearTimeout(gateTimer); gateTimer = null
     if (quotaUntil == null || disposed) return
-    const ms = Math.max(1000, Math.min(quotaUntil - nowMs(), 24 * 3600 * 1000) + 1000)
+    const ms = Math.max(1000, Math.min(quotaUntil + REOPEN_DELAY_MS - nowMs(), 24 * 3600 * 1000))
     gateTimer = setTimeout(() => {
       gateTimer = null
       if (disposed) return
       if (gated()) { armGate(); return }
-      quotaUntil = null; setState({ quotaUntil: null })
+      applyGate(null)
       processPending().catch(() => {})
     }, ms)
     gateTimer?.unref?.()
@@ -112,11 +124,13 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   const gateReady = (async () => {
     try {
       const v = Date.parse((await db.meta.get(QUOTA_KEY))?.value ?? '')
-      if (!disposed && quotaUntil == null && Number.isFinite(v) && nowMs() < v) applyGate(v)
+      if (!disposed && quotaUntil == null && Number.isFinite(v) && nowMs() < v && v - nowMs() <= MAX_GATE_MS) applyGate(v)
     } catch { /* no gate */ }
   })()
   async function closeGate() {
-    applyGate(nextPacificMidnight(nowMs()))
+    const t = nowMs()
+    // a Pacific midnight in the last 30 min: the reset may not have reached every model yet -> retry in 15 min
+    applyGate(nextPacificMidnight(t - AFTER_RESET_MS) <= t ? t + SHORT_GATE_MS : nextPacificMidnight(t))
     try { await db.meta.put({ key: QUOTA_KEY, value: new Date(quotaUntil).toISOString() }) } catch { /* in memory only */ }
   }
   // "Try now" (Settings): open the gate; the next sync / processPending calls Gemini again
@@ -126,40 +140,70 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
     try { await db.meta.put({ key: QUOTA_KEY, value: null }) } catch { /* ignore */ }
   }
   const isDaily = e => e?.kind === 'quota' && !!e.daily
+  // closed? (an expired gate is opened here so the banner clears as soon as jobs resume)
+  const gateClosed = () => {
+    if (quotaUntil != null && !gated()) applyGate(null)
+    return gated()
+  }
   // ISO time while the gate is closed, else null (after the persisted gate was loaded)
   const quotaGate = async () => { await gateReady; return gated() ? new Date(quotaUntil).toISOString() : null }
 
-  // ---- cross-device lock (card.ocrLock = { device, at, kind: 'ocr'|'ai' }, synced like any field) ----
-  // Written before a Gemini call, cleared with the result (same transaction). Another device skips a card whose
-  // lock is younger than LOCK_TTL_MS (the card stays pending there; no Gemini call).
+  // ---- cross-device OCR lock (card.ocrLock = { device, at, kind: 'ocr' }, synced like any field) ----
+  // Written before an OCR call and pushed (waited for up to LOCK_PUSH_WAIT_MS: a newer lock of another device wins the
+  // merge and this device then skips), cleared with the result (same transaction). Another device skips a card
+  // whose lock is younger than LOCK_TTL_MS (the card stays pending there; no Gemini call). AI validation takes no
+  // lock: a double AI check only costs quota, a lock would cost two GitHub commits per check.
   const foreignLock = c => {
     const l = c?.ocrLock
     if (!l || typeof l !== 'object' || !l.device || l.device === device) return false
     const at = Date.parse(l.at)
     return Number.isFinite(at) && Math.abs(nowMs() - at) < LOCK_TTL_MS
   }
+  const mine = c => c?.ocrLock?.device === device
   const unlocked = c => { const { ocrLock, ...rest } = c; return rest }
-  // ok(card) -> still worth running. Resolves true when the lock was written (best-effort push, never awaited).
-  async function takeLock(id, kind, ok) {
+  // without this device's lock (a foreign lock is never removed by this device)
+  const unlockedIfMine = c => (mine(c) ? unlocked(c) : c)
+  async function pushWithin(ms) {
+    let timer
+    try {
+      await Promise.race([Promise.resolve().then(() => sync.push()), new Promise(r => { timer = setTimeout(r, ms); timer?.unref?.() })])
+    } catch { /* offline / GitHub error: the lock stays local, best effort */ } finally { clearTimeout(timer) }
+  }
+  // Resolves true when this device holds the lock (written, pushed or push timed out, and not replaced by a newer
+  // lock of another device merged in by that push).
+  async function takeLock(id) {
     const wrote = await tx(async () => {
       const c = await db.cards.get(id)
-      if (!c || !ok(c) || foreignLock(c)) return false
+      if (!c || c.status !== 'pending' || foreignLock(c)) return false
       // updatedAt unchanged: a lock is bookkeeping, not an edit (an open Edit screen must still be able to save)
-      await db.cards.put({ ...c, ocrLock: { device, at: now(), kind } })
+      await db.cards.put({ ...c, ocrLock: { device, at: now(), kind: 'ocr' } })
       await sync.enqueue(cardPath(id))
       return true
     })
-    if (wrote) push()
-    return wrote
+    if (!wrote) return false
+    await pushWithin(LOCK_PUSH_WAIT_MS)
+    const c = await db.cards.get(id)
+    return !!c && c.status === 'pending' && mine(c)
   }
-  // drop this device's lock without any other change (job ended without writing a result)
+  // drop this device's lock without any other change (job ended without writing a result). When the record is then
+  // identical to the last synced version (the lock never reached GitHub), its now pointless outbox row is removed
+  // instead of uploading the same content again — only a plain 'ready' put row without dependencies.
   async function releaseLock(id) {
     try {
-      const wrote = await tx(async () => {
+      const path = cardPath(id)
+      const wrote = await db.transaction('rw', db.cards, db.files, db.outbox, db.conflicts, async () => {
         const c = await db.cards.get(id)
-        if (!c?.ocrLock || c.ocrLock.device !== device) return false
-        await db.cards.put(unlocked(c))
-        await sync.enqueue(cardPath(id))
+        if (!mine(c)) return false
+        const rec = unlocked(c)
+        await db.cards.put(rec)
+        const base = (await db.files.get(path))?.base
+        const rows = await db.outbox.where('path').equals(path).toArray()
+        const plain = rows.length === 1 && rows[0].op === 'put' && rows[0].state === 'ready' && !(Array.isArray(rows[0].after) && rows[0].after.length)
+        if (base && plain && stableJson(base) === stableJson(rec)) {
+          await db.outbox.where('path').equals(path).delete()   // storage-safety: the lock-only change, nothing else
+          return false
+        }
+        await sync.enqueue(path)
         return true
       })
       if (wrote) push()
@@ -194,7 +238,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
     setState({ queued: state.queued.filter(x => x !== id) })
     if (disposed || paused) return
     await gateReady
-    if (disposed || gated()) return
+    if (disposed || gateClosed() || isOffline()) return
     const card = await db.cards.get(id)
     if (disposed) return
     if (!card || card.status !== 'pending' || foreignLock(card)) return
@@ -202,7 +246,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
     controllers.set(id, ctl)
     setState({ runningId: id })
     try {
-      if (!(await takeLock(id, 'ocr', c => c.status === 'pending'))) return   // gone, done meanwhile or locked elsewhere
+      if (!(await takeLock(id))) return   // gone, done meanwhile or locked by another device
       if (ctl.signal.aborted) return
       const images = await loadImages(id, card)
       const ocr = await gemini.extract(images, { signal: ctl.signal })
@@ -218,7 +262,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
         // a company the user picked meanwhile wins
         const co = c2.companyId !== cur.companyId ? (c2.companyId || companyId) : companyId
         const t = now()
-        const n = withValidation(c2, { ...mergeOcr(unlocked(c2), ocr), companyId: co || null, updatedAt: t }, t)
+        const n = withValidation(c2, { ...mergeOcr(unlockedIfMine(c2), ocr), companyId: co || null, updatedAt: t }, t)
         if (validator) n.validation = { ...n.validation, ai: pendingAi(n.validation.ai, t) }
         await db.cards.put(n)
         await sync.enqueue(cardPath(id))
@@ -231,19 +275,15 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
       const kind = e?.kind || 'unknown'
       if (isDaily(e)) await closeGate()
       try {
-        // the error and this device's lock release in one write
+        // the error and this device's lock release in one write; same error as before -> release only
         const wrote = await tx(async () => {
           const c = await db.cards.get(id)
-          if (!c) return false
-          const mine = c.ocrLock?.device === device
-          const err = c.status === 'pending' && c.ocrError !== kind
-          if (!mine && !err) return false
-          const base = mine ? unlocked(c) : c
-          await db.cards.put(err ? { ...base, ocrError: kind, updatedAt: now() } : base)
+          if (!c || c.status !== 'pending' || c.ocrError === kind) return false
+          await db.cards.put({ ...unlockedIfMine(c), ocrError: kind, updatedAt: now() })
           await sync.enqueue(cardPath(id))
           return true
         })
-        if (wrote) push()
+        if (wrote) push(); else await releaseLock(id)
       } catch { /* best effort: the card stays pending and is retried */ }
       if (FATAL.has(kind)) { paused = true; setState({ error: kind }); throw e }
     } finally {
@@ -259,17 +299,14 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
     model: null, results: [], sources: [], ...(prev && typeof prev === 'object' ? prev : {}), at: t, status: 'pending', error: null, stale: false
   })
   // write validation.ai of a card atomically against a fresh read; fn(card, t) -> new ai, or null to skip. Resolves written?
-  // unlock: also drop the card's lock (written with a result: any lock; without a result: only this device's own)
-  function writeAi(id, fn, { unlock = false } = {}) {
+  function writeAi(id, fn) {
     return tx(async () => {
       const c = await db.cards.get(id)
       if (!c) return false
       const t = now()
       const nextAi = fn(c, t)
-      const release = unlock && !!c.ocrLock && (!!nextAi || c.ocrLock.device === device)
-      if (!nextAi && !release) return false
-      const base = release ? unlocked(c) : c
-      await db.cards.put(nextAi ? withValidation(c, { ...base, validation: { ...(c.validation || {}), ai: nextAi }, updatedAt: t }, t) : base)
+      if (!nextAi) return false
+      await db.cards.put(withValidation(c, { ...c, validation: { ...(c.validation || {}), ai: nextAi }, updatedAt: t }, t))
       await sync.enqueue(cardPath(id))
       return true
     })
@@ -280,19 +317,16 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
     setState({ aiQueued: state.aiQueued.filter(x => x !== id) })
     if (disposed || paused) return
     await gateReady
-    if (disposed || gated()) return
+    if (disposed || gateClosed() || isOffline()) return
     const card = await db.cards.get(id)
-    if (disposed || !card || !stillPending(card) || foreignLock(card)) return
+    if (disposed || !card || !stillPending(card)) return
     recheck.delete(id)              // this run answers any earlier "Check again"
     const ctl = new AbortController()
     controllers.set(id, ctl)
     setState({ aiRunningId: id })
     const sent = aiProjection(card)
     try {
-      const call = hasAiData(card)
-      if (call && !(await takeLock(id, 'ai', stillPending))) return
-      if (ctl.signal.aborted) return
-      const r = call ? await validator(card, { signal: ctl.signal }) : { model: null, results: [], sources: [], hasSearchEntryPoint: false, searchEntryPoint: null }
+      const r = hasAiData(card) ? await validator(card, { signal: ctl.signal }) : { model: null, results: [], sources: [], hasSearchEntryPoint: false, searchEntryPoint: null }
       if (ctl.signal.aborted) return
       let again = false
       const saved = await writeAi(id, (c, t) => {
@@ -306,7 +340,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
           results: r.results || [], sources: r.sources || [], hasSearchEntryPoint: !!r.hasSearchEntryPoint,
           searchEntryPoint: typeof r.searchEntryPoint === 'string' ? r.searchEntryPoint : null
         }
-      }, { unlock: true })
+      })
       if (saved) { if (state.error) setState({ error: null }); push() }
       if (saved && again) { recheck.delete(id); runAi(id).catch(() => {}) }
     } catch (e) {
@@ -315,7 +349,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
       if (isDaily(e)) await closeGate()
       const status = AI_FATAL.has(kind) || AI_RETRY.has(kind) || recheck.has(id) ? 'pending' : 'error'
       try {
-        const wrote = await writeAi(id, (c, t) => (!stillPending(c) || (c.validation.ai.error === kind && status === 'pending') ? null : { ...c.validation.ai, at: t, status, error: kind }), { unlock: true })
+        const wrote = await writeAi(id, (c, t) => (!stillPending(c) || (c.validation.ai.error === kind && status === 'pending') ? null : { ...c.validation.ai, at: t, status, error: kind }))
         if (wrote) push()
       } catch { /* best effort: stays pending */ }
       if (AI_FATAL.has(kind)) { paused = true; setState({ error: kind }); throw e }
@@ -329,7 +363,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   async function validateAi(id) {
     if (disposed || !validator) return
     await gateReady
-    if (gated()) throw quotaError()   // the UI explains when cards will be checked; nothing is changed
+    if (gateClosed()) throw quotaError()   // the UI explains when cards will be checked; nothing is changed
     clearOcrError()
     if (state.aiRunningId === id) recheck.add(id)
     const ok = await writeAi(id, (c, t) => (c.status !== 'done' ? null : pendingAi(c.validation?.ai, t)))
@@ -343,7 +377,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   async function processPending() {
     if (disposed || paused) return []
     await gateReady
-    if (disposed || gated()) return []   // daily quota used up: jobs stay pending, no network
+    if (disposed || gateClosed()) return []   // daily quota used up: jobs stay pending, no network
     const pending = await db.cards.where('status').equals('pending').toArray()
     const aiPending = validator ? await db.cards.where('status').equals('done').filter(stillPending).toArray() : []
     const errors = []
@@ -360,7 +394,7 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
   // new result replaces only values still equal to it (see mergeOcr). A failed read leaves the card untouched.
   async function reread(id) {
     await gateReady
-    if (gated()) throw quotaError()   // the UI explains when cards will be read; the card is not changed
+    if (gateClosed()) throw quotaError()   // the UI explains when cards will be read; the card is not changed
     clearOcrError()
     const ok = await tx(async () => {
       const c = await db.cards.get(id)
