@@ -272,25 +272,42 @@ describe('cross-device OCR lock', () => {
     expect(calls).toBe(1)
     A.repo.dispose(); B.repo.dispose()
   })
-  it('race: a newer lock of another device merged in by the lock push wins -> this device skips', async () => {
+  it('race: within the TTL the FIRST lock taker wins -> the later device skips (0 calls)', async () => {
     const gb = gate()
     const gh = fakeGh()
-    const clkA = clock('2026-12-03T10:00:00Z'), clkB = clock('2026-12-03T10:00:01Z')
-    const A = device({ gh, id: 'dev-a', clk: clkA })
-    const B = device({ gh, id: 'dev-b', clk: clkB, extract: async () => { await gb.p; return { ...OCR } } })
+    const clk = clock('2026-12-03T10:00:00Z')            // same clock on both devices
+    const A = device({ gh, id: 'dev-a', clk })
+    const B = device({ gh, id: 'dev-b', clk, extract: async () => { await gb.p; return { ...OCR } } })
     const id = await A.repo.createCard({ front: img('front') })
     await A.sync.push()
     await B.sync.pull()
-    // B takes (and pushes) its lock first; A has not pulled it and starts reading too
+    // B takes (and pushes) its lock at 10:00:00; A has not pulled it and starts reading at 10:00:02
     const runB = B.repo.runOcr(id)
     await tick(30)
-    expect(remoteLock(gh, id)).toMatchObject({ device: 'dev-b' })
+    expect(remoteLock(gh, id)).toMatchObject({ device: 'dev-b', at: '2026-12-03T10:00:00.000Z' })
+    clk.add(2000)
     await A.repo.runOcr(id)
     expect(A.gemini.extract).not.toHaveBeenCalled()
-    expect((await card(A.db, id))).toMatchObject({ status: 'pending', ocrLock: { device: 'dev-b' } })
+    expect((await card(A.db, id))).toMatchObject({ status: 'pending', ocrLock: { device: 'dev-b', at: '2026-12-03T10:00:00.000Z' } })
+    expect(remoteLock(gh, id)).toMatchObject({ device: 'dev-b' })
     gb.open(); await runB; await B.repo.idle()
     expect(B.gemini.extract).toHaveBeenCalledTimes(1)
     A.repo.dispose(); B.repo.dispose()
+  })
+  it('same device retakes its own (pushed) lock and reads', async () => {
+    const d = device({ extract: async () => { throw new GeminiError('aborted', 0, 'x') } })
+    const id = await d.repo.createCard({ front: img('f') })
+    await d.sync.push()
+    const c = await card(d.db, id)
+    await d.db.cards.put({ ...c, ocrLock: { device: 'dev-a', at: d.clk.now(), kind: 'ocr' } })
+    await d.sync.enqueue(`cards/${id}.json`); await d.sync.push()
+    d.clk.add(60 * 1000)
+    d.gemini.extract.mockImplementation(async () => ({ ...OCR }))
+    await d.repo.runOcr(id)
+    expect(d.gemini.extract).toHaveBeenCalledTimes(1)
+    const done = await card(d.db, id)
+    expect(done.status).toBe('done'); expect('ocrLock' in done).toBe(false)
+    d.repo.dispose()
   })
   it('the result write keeps a foreign lock (only this device\'s own lock is removed)', async () => {
     let d
@@ -338,8 +355,20 @@ describe('cross-device OCR lock', () => {
     const base = { id: 'x', name: 'a', ocrLock: { device: 'a', at: '2026-12-03T10:00:00Z', kind: 'ocr' } }
     const l1 = { device: 'a', at: '2026-12-03T10:05:00Z', kind: 'ocr' }
     const l2 = { device: 'b', at: '2026-12-03T10:06:00Z', kind: 'ocr' }
+    // both sides locked within the TTL: the OLDER lock wins (first taker); tie -> smaller device id
     let r = mergeRecords(base, { ...base, ocrLock: l1 }, { ...base, ocrLock: l2 })
-    expect(r.merged.ocrLock).toEqual(l2); expect(r.conflicts).toEqual([])
+    expect(r.merged.ocrLock).toEqual(l1); expect(r.conflicts).toEqual([])
+    r = mergeRecords(base, { ...base, ocrLock: l2 }, { ...base, ocrLock: l1 })
+    expect(r.merged.ocrLock).toEqual(l1)
+    const tieB = { device: 'b', at: l1.at, kind: 'ocr' }
+    expect(mergeRecords(base, { ...base, ocrLock: tieB }, { ...base, ocrLock: l1 }).merged.ocrLock).toEqual(l1)
+    expect(mergeRecords(base, { ...base, ocrLock: l1 }, { ...base, ocrLock: tieB }).merged.ocrLock).toEqual(l1)
+    // more than the TTL apart: the newer lock (a retake after expiry) wins
+    const late = { device: 'b', at: '2026-12-03T10:20:00Z', kind: 'ocr' }
+    expect(mergeRecords(base, { ...base, ocrLock: l1 }, { ...base, ocrLock: late }).merged.ocrLock).toEqual(late)
+    // same device retaking its own lock: still its lock
+    const again = { device: 'a', at: '2026-12-03T10:07:00Z', kind: 'ocr' }
+    expect(mergeRecords(base, { ...base, ocrLock: again }, { ...base, ocrLock: l1 }).merged.ocrLock.device).toBe('a')
     // local released, remote took a NEW lock after that -> keep the new lock
     const { ocrLock, ...released } = base
     r = mergeRecords(base, released, { ...base, ocrLock: l2 })

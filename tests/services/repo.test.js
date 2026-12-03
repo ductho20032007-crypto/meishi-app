@@ -344,7 +344,7 @@ describe('dispose and fatal pause', () => {
     })
     const a = await repo.createCard({ front: blob() }), b = await repo.createCard({ front: blob() })
     const pa = repo.runOcr(a), pb = repo.runOcr(b)
-    await tick()
+    for (let i = 0; i < 200 && !sig; i++) await tick()   // the call starts after the lock write (a few Dexie ops)
     repo.dispose()
     await Promise.all([pa, pb])
     expect(sig.aborted).toBe(true)

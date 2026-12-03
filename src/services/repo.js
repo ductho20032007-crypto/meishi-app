@@ -9,7 +9,7 @@ import { rankFor } from '../lib/rank.js'
 import { withDeptAlias } from '../lib/orgView.js'
 import { withValidation, aiProjection } from '../lib/validationState.js'
 import { hasAiData } from './validateAi.js'
-import { unionList, unionCareer } from '../lib/merge.js'
+import { unionList, unionCareer, LOCK_TTL_MS } from '../lib/merge.js'
 import { normMobile } from '../lib/duplicates.js'
 import { nextPacificMidnight } from '../lib/quota.js'
 
@@ -25,8 +25,8 @@ const AI_FATAL = new Set(['auth', 'region'])
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 // meta row: ISO time until which Gemini jobs are not attempted (daily quota used up), null = no gate
 export const QUOTA_KEY = 'geminiQuotaUntil'
-// a lock written by another device is honoured this long (a crashed / closed device must not block a card forever)
-export const LOCK_TTL_MS = 10 * 60 * 1000
+// a lock written by another device is honoured LOCK_TTL_MS (a crashed / closed device must not block a card forever)
+export { LOCK_TTL_MS }
 // after taking a lock the job waits this long for the push (another device's newer lock then wins in the merge)
 export const LOCK_PUSH_WAIT_MS = 5000
 // the gate reopens a little after the Pacific midnight (Google's reset is not to the second)

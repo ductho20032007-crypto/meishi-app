@@ -24,12 +24,22 @@ export function merge3(base, local, remote) {
 const OCR_STATE = ['status', 'ocrBy', 'ocrError', 'ocrSnapshot', 'rereadFrom']
 const NON_EMPTY = ['thumb', 'hasBack']
 export const INTERNAL_FIELDS = [...OCR_STATE, ...NON_EMPTY, 'createdAt', 'updatedAt', 'validation', 'ocrLock']
-// cross-device OCR / AI lock { device, at, kind }: the newer `at` wins. A lock on one side only (the other side
-// released it) is kept only when it is newer than the base's lock, i.e. taken after the release; otherwise released.
+// cross-device OCR lock { device, at, kind }. Both sides locked: within LOCK_TTL_MS of each other the OLDER lock
+// wins (the first taker keeps reading, the later device then sees a foreign lock and skips; same `at` -> smaller
+// device id); further apart the newer lock wins (a retake after the old one expired). A lock on one side only (the
+// other side released it) is kept only when it is newer than the base's lock, i.e. taken after the release.
+export const LOCK_TTL_MS = 10 * 60 * 1000
 const lockAt = l => (l && typeof l === 'object' && typeof l.at === 'string' ? l.at : '')
 export function mergeLock(base, local, remote) {
   const b = lockAt(base), l = lockAt(local), r = lockAt(remote)
-  if (l && r) return l >= r ? local : remote
+  if (l && r) {
+    const dl = Date.parse(l), dr = Date.parse(r)
+    if (Number.isFinite(dl) && Number.isFinite(dr) && Math.abs(dl - dr) < LOCK_TTL_MS) {
+      if (dl !== dr) return dl < dr ? local : remote
+      return String(local.device ?? '') <= String(remote.device ?? '') ? local : remote
+    }
+    return l >= r ? local : remote
+  }
   const one = l ? local : r ? remote : null
   return one && lockAt(one) > b ? one : undefined
 }
