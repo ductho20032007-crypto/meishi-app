@@ -4,13 +4,15 @@
 //
 //   npm run repo-snapshot -- --out <file>                    write a snapshot (outside this repo, e.g. a temp dir)
 //   npm run repo-snapshot -- --compare <file> [--out <file>] compare the live repo with an earlier snapshot;
-//                                                            exit 1 when a previously existing path is missing or changed
+//                                                            exit 1 when a previously existing path is missing or changed,
+//                                                            exit 2 on errors (malformed snapshot file, other repo, API)
 //
 // Reads MEISHI_GITHUB_TOKEN / MEISHI_GITHUB_REPO from .env.local (scripts/env.mjs). The token is never printed.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve, dirname, relative, isAbsolute, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { sameRepo } from '../src/lib/repoName.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -40,6 +42,23 @@ export function countByFolder(snapshot) {
   return out
 }
 
+// a snapshot read from disk: { repo, paths: { path: sha }, count === number of paths } — else throws
+export function parseSnapshot(text, file = 'snapshot') {
+  let o
+  try { o = JSON.parse(text) } catch { throw new Error(`${file}: not JSON`) }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error(`${file}: not a snapshot object`)
+  const p = o.paths
+  if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error(`${file}: missing "paths" object`)
+  for (const [k, v] of Object.entries(p)) if (typeof v !== 'string' || !v) throw new Error(`${file}: bad sha for ${k}`)
+  if (o.count !== Object.keys(p).length) throw new Error(`${file}: count ${o.count} does not match ${Object.keys(p).length} paths`)
+  if (typeof o.repo !== 'string' || !o.repo) throw new Error(`${file}: missing "repo"`)
+  return o
+}
+// the snapshot must be of the same data repo (case / URL form ignored)
+export function assertSameRepo(snapshotRepo, liveRepo) {
+  if (!sameRepo(snapshotRepo, liveRepo)) throw Object.assign(new Error(`snapshot is of ${snapshotRepo}, live repo is ${liveRepo}`), { kind: 'repo_mismatch' })
+}
+
 // before/after -> { missing: [path], changed: [{ path, before, after }], added: [path], ok }
 // ok = nothing that existed before is missing or changed (added files are only reported)
 export function compareSnapshots(before, after) {
@@ -67,10 +86,13 @@ export function assertOutsideRepo(file, root = ROOT) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2))
+  // validate the earlier snapshot before any network call
+  const before = args.compare ? parseSnapshot(readFileSync(args.compare, 'utf8'), args.compare) : null
   const { loadEnv } = await import('./env.mjs')
   const { createGitHub } = await import('../src/services/github.js')
   const env = loadEnv(undefined, ['MEISHI_GITHUB_TOKEN', 'MEISHI_GITHUB_REPO'])
   const repo = env.MEISHI_GITHUB_REPO
+  if (before) assertSameRepo(before.repo, repo)
   const gh = createGitHub({ token: env.MEISHI_GITHUB_TOKEN, repo })
   const snap = makeSnapshot(repo, await gh.getTree())
   console.log(`${repo}: ${snap.count} files`, JSON.stringify(countByFolder(snap)))
@@ -82,8 +104,6 @@ async function main() {
     console.log(`snapshot written: ${resolve(out)}`)
   }
   if (args.compare) {
-    const before = JSON.parse(readFileSync(args.compare, 'utf8'))
-    if (before.repo && before.repo !== repo) console.warn(`warning: snapshot is of ${before.repo}, live repo is ${repo}`)
     const r = compareSnapshots(before, snap)
     console.log(formatCompare(r))
     if (!r.ok) process.exitCode = 1

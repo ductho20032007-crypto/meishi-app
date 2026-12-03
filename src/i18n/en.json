@@ -65,7 +65,14 @@
     "failed": "Setup failed. Nothing was saved on this device.",
     "done": "All set!",
     "back": "Back to start",
-    "warn": "The setup link contains your keys. Only scan it on your own devices and never share it."
+    "warn": "The setup link contains your keys. Only scan it on your own devices and never share it.",
+    "switchConfirm": "This setup link uses a different data repository ({to}) than this device ({from}). All cards on this device will be removed from the device (they stay in {from}). Continue?",
+    "blocked": "This setup link uses a different data repository. 1 change on this device is not yet uploaded to {repo}; setting up now would lose it. | This setup link uses a different data repository. {n} changes on this device are not yet uploaded to {repo}; setting up now would lose them.",
+    "blockedUnknown": "This setup link uses a different data repository, and this device may have changes not yet uploaded to {repo}. Nothing was changed.",
+    "blockedHint": "Sync with the current keys first (or export a backup), then tap Try again. Nothing was changed on this device.",
+    "syncOld": "Sync with the current keys first",
+    "cancelled": "Setup cancelled. Nothing was changed on this device.",
+    "clearFailed": "Could not clear this device’s data for the new repository. Setup was stopped; the current keys and data are unchanged."
   },
   "welcome": {
     "title": "Not set up yet",

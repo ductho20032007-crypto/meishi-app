@@ -51,6 +51,8 @@ No deploy, update or test may lose a saved card image or card data — neither i
   (confirmed, warns about unsynced changes). Guarded by `tests/compat/storage-safety.test.js`.
 - The app requests `navigator.storage.persist()`; on iPhone/iPad add it to the Home Screen (Safari may otherwise delete
   site data after 7 days without a visit).
+- A setup link for a different data repo never wipes unsynced data: it is blocked while the outbox or conflicts are
+  non-empty ("Sync with the current keys first" / export), and clears the device only after a confirmation.
 - E2E on the real repo only creates cards tagged `#e2e-test` and deletes only what that run created.
 
 ### Deploy checklist (every release)
@@ -63,5 +65,8 @@ No deploy, update or test may lose a saved card image or card data — neither i
 6. After deploying, open the app on a device that already has data, let the update apply and reload:
    the card count, images and the outbox ("Pending uploads" in Settings) are unchanged, Settings shows
    "Persistent storage: Yes".
-7. After using it: `npm run repo-snapshot -- --compare <temp>/before.json` → every previously existing file is unchanged
+7. After deploying, open the app on EVERY device until it has reloaded to the new version (v1.1) before using
+   overwrite / merge: a device still on v1 shows the new fields as conflicts and leaves previous images orphaned when it
+   deletes a card.
+8. After using it: `npm run repo-snapshot -- --compare <temp>/before.json` → every previously existing file is unchanged
    (only intended edits may differ — check each reported path).

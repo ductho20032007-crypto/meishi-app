@@ -10,8 +10,7 @@ import { getApp, resetApp } from '../services/app.js'
 import { DEFAULT_MODELS } from '../services/gemini.js'
 import { db } from '../services/db.js'
 import { persistState, isStandalone } from '../services/storage.js'
-import { toCsv } from '../lib/csv.js'
-import { toVCards } from '../lib/vcard.js'
+import { exportAll as exportCards } from '../services/exportData.js'
 import { status, syncNow, resetStatus, retryUploads } from '../stores/status.js'
 
 const { t, locale } = useI18n()
@@ -61,23 +60,9 @@ const syncErr = computed(() => status.error ? errText(status.error) : '')
 
 // ---- export ----
 const exportMsg = ref('')
-function download(name, text, type) {
-  const url = URL.createObjectURL(new Blob([text], { type }))
-  const a = document.createElement('a')
-  a.href = url; a.download = name; a.rel = 'noopener'
-  document.body.appendChild(a); a.click(); a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 async function exportAll(kind) {
   exportMsg.value = ''
-  const [cards, companies] = await Promise.all([db.cards.toArray(), db.companies.toArray()])
-  if (!cards.length) { exportMsg.value = t('settings.exportEmpty'); return }
-  const names = new Map(companies.map(c => [c.id, c.name]))
-  const nameOf = c => names.get(c.companyId) || c.companyRaw || ''
-  cards.sort((a, b) => String(b.createdAt || b.updatedAt || '').localeCompare(String(a.createdAt || a.updatedAt || '')))
-  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-  if (kind === 'csv') download(`meishi-${stamp}.csv`, toCsv(cards, nameOf), 'text/csv;charset=utf-8')
-  else download(`meishi-${stamp}.vcf`, toVCards(cards, nameOf), 'text/vcard;charset=utf-8')
+  if (!(await exportCards(kind))) exportMsg.value = t('settings.exportEmpty')
 }
 
 // ---- remove keys ----
@@ -192,7 +177,8 @@ onMounted(() => { test('github'); test('gemini'); refreshPersist().catch(() => {
     <h2 class="sec">{{ t('settings.device') }}</h2>
     <div class="card">
       <div class="kv" :class="{ warn: persist === 'no' }"><span>{{ t('settings.persistent') }}</span><span role="status">{{ persistText }}</span></div>
-      <span class="hint">{{ standalone ? t('settings.persistHint') : t('settings.homeScreenHint') }}</span>
+      <span v-if="persist === 'yes'" class="hint">{{ t('settings.persistHint') }}</span>
+      <span v-else-if="!standalone" class="hint">{{ t('settings.homeScreenHint') }}</span>
       <button type="button" class="btn danger" :disabled="removing" @click="removeKeys"><Icon name="trash" :size="16" />{{ t('settings.removeKeys') }}</button>
       <span class="hint">{{ t('settings.removeHint') }}</span>
     </div>

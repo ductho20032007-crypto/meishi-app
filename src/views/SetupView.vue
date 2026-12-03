@@ -11,6 +11,8 @@ import { getConfig, saveKeys, hasKeys } from '../services/settings.js'
 import { resetApp } from '../services/app.js'
 import { db } from '../services/db.js'
 import { requestPersist } from '../services/storage.js'
+import { exportAll } from '../services/exportData.js'
+import { sameRepo } from '../lib/repoName.js'
 import { errorKey } from '../i18n/errors.js'
 import { resetStatus, syncNow, waitIdle } from '../stores/status.js'
 
@@ -19,7 +21,11 @@ const { t } = useI18n()
 const logo = import.meta.env.BASE_URL + 'logo.svg'
 const router = useRouter()
 
-const phase = ref('idle')   // idle | checking | invalid | failed
+const phase = ref('idle')   // idle | checking | invalid | failed | blocked | cancelled | clearFailed
+const pending = ref(0)      // blocked: unsynced outbox rows + conflicts (-1 = could not be read)
+const oldRepo = ref('')
+const syncingOld = ref(false)
+const exportMsg = ref('')
 const checks = reactive({ github: { state: 'pending', kind: null }, gemini: { state: 'pending', kind: null } })
 let cfg = null
 let gen = 0                 // a newer setup link supersedes a run still in flight
@@ -55,17 +61,54 @@ async function run() {
   await waitIdle()
   if (my !== gen) return
   const prev = getConfig().repo
-  resetApp()
-  if (prev && prev !== next.repo) {
-    // a different data repo than before: local data belongs to the old one, start clean
-    await db.transaction('rw', db.tables, () => Promise.all(db.tables.map(tb => tb.clear()))).catch(() => {})
-  }
+  if (prev && !sameRepo(prev, next.repo)) {
+    // A different data repo: this device's data belongs to the old one. Unsynced changes / unresolved conflicts
+    // would be lost by clearing -> blocked until they are synced with the old keys (or backed up by export).
+    const n = await unsynced()
+    if (my !== gen) return
+    if (n) { block(prev, n); return }
+    if (!window.confirm(t('setup.switchConfirm', { from: prev, to: next.repo }))) { phase.value = 'cancelled'; return }
+    resetApp()
+    try { await clearLocal() }
+    catch (e) {
+      // nothing saved: the old keys stay, with the local data left as it was
+      resetStatus()
+      if (e?.kind === 'unsynced') block(prev, e.n); else phase.value = 'clearFailed'
+      return
+    }
+    if (my !== gen) return
+  } else resetApp()
   saveKeys(next)
   cfg = null
-  requestPersist().catch(() => {})   // setup succeeded: ask once to keep local data from eviction (ignored on failure)
+  requestPersist({ force: true }).catch(() => {})   // setup succeeded: ask to keep local data from eviction (ignored on failure)
   resetStatus()                 // binds status.ocr to the new repo
   await router.replace('/')
   syncNow({ force: true })      // a NEW run with the new keys, even if an old one was still finishing
+}
+
+function block(prev, n) { pending.value = n; oldRepo.value = prev; phase.value = 'blocked' }
+// outbox rows + conflicts not yet on GitHub (-1 when unreadable: treated as unsynced)
+async function unsynced() {
+  try { return (await db.outbox.count()) + (await db.conflicts.count()) } catch { return -1 }
+}
+// clears every local table in ONE transaction, re-checking that nothing unsynced appeared meanwhile
+function clearLocal() {
+  return db.transaction('rw', db.tables, async () => {
+    const n = (await db.outbox.count()) + (await db.conflicts.count())
+    if (n) throw Object.assign(new Error('unsynced'), { kind: 'unsynced', n })
+    await Promise.all(db.tables.map(tb => tb.clear()))
+  })
+}
+
+// blocked: upload the pending changes with the CURRENT (old) keys, then the user retries the setup link
+async function syncOld() {
+  syncingOld.value = true
+  try { await syncNow({ force: true }) } finally { syncingOld.value = false }
+  pending.value = await unsynced()
+}
+async function backup(kind) {
+  exportMsg.value = ''
+  if (!(await exportAll(kind))) exportMsg.value = t('settings.exportEmpty')
 }
 
 function start(c) {
@@ -92,6 +135,23 @@ const errText = kind => t(errorKey(kind))
       <p class="row"><Icon name="alert" :size="20" /><span>{{ t('setup.invalid') }}</span></p>
     </div>
 
+    <div v-else-if="phase === 'blocked'" class="card warnbox" role="alert">
+      <p class="row"><Icon name="alert" :size="20" /><span>{{ pending > 0 ? t('setup.blocked', { n: pending, repo: oldRepo }, pending) : t('setup.blockedUnknown', { repo: oldRepo }) }}</span></p>
+      <div class="actions in">
+        <button type="button" class="btn primary sync-old" :disabled="syncingOld" @click="syncOld">
+          <Icon name="sync" :size="16" />{{ syncingOld ? t('settings.syncing') : t('setup.syncOld') }}
+        </button>
+        <button type="button" class="btn export-csv" @click="backup('csv')"><Icon name="download" :size="16" />{{ t('settings.exportCsv') }}</button>
+        <button type="button" class="btn export-vcard" @click="backup('vcard')"><Icon name="download" :size="16" />{{ t('settings.exportVcard') }}</button>
+        <button type="button" class="btn retry" :disabled="syncingOld" @click="run">{{ t('common.retry') }}</button>
+      </div>
+      <span class="hint" role="status">{{ exportMsg || t('setup.blockedHint') }}</span>
+    </div>
+
+    <div v-else-if="phase === 'cancelled' || phase === 'clearFailed'" class="card err" role="alert">
+      <p class="row"><Icon name="alert" :size="20" /><span>{{ t(phase === 'cancelled' ? 'setup.cancelled' : 'setup.clearFailed') }}</span></p>
+    </div>
+
     <template v-else-if="phase !== 'idle'">
       <p v-if="phase === 'checking'" class="lead" role="status">{{ t('setup.checking') }}</p>
       <p v-else class="lead fail" role="alert">{{ t('setup.failed') }}</p>
@@ -112,7 +172,7 @@ const errText = kind => t(errorKey(kind))
       </div>
     </template>
 
-    <div v-if="phase === 'invalid' || phase === 'failed'" class="actions">
+    <div v-if="['invalid', 'failed', 'blocked', 'cancelled', 'clearFailed'].includes(phase)" class="actions">
       <RouterLink to="/welcome" replace class="btn">{{ t('setup.back') }}</RouterLink>
     </div>
     <p class="hint warn">{{ t('setup.warn') }}</p>
@@ -124,6 +184,8 @@ const errText = kind => t(errorKey(kind))
 .logo { margin: 0 16px; border-radius: 14px; }
 .lead { padding: 0 16px; font-size: 15px; color: var(--ink-2); }
 .lead.fail { color: var(--danger); font-weight: 600; }
+.warnbox { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); }
+.actions.in { padding: 0; }
 .err { border-color: var(--danger-line); background: var(--danger-bg); color: var(--danger); }
 .row { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; font-weight: 500; }
 .checks { list-style: none; gap: 0; padding: 4px 14px; }

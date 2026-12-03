@@ -65,7 +65,14 @@
     "failed": "Cài đặt thất bại. Chưa có gì được lưu trên máy này.",
     "done": "Đã cài đặt xong!",
     "back": "Về màn hình đầu",
-    "warn": "Link cài đặt chứa key của bạn. Chỉ quét trên thiết bị của mình, không chia sẻ."
+    "warn": "Link cài đặt chứa key của bạn. Chỉ quét trên thiết bị của mình, không chia sẻ.",
+    "switchConfirm": "Link cài đặt này dùng repo dữ liệu khác ({to}) với máy này ({from}). Mọi danh thiếp sẽ bị xoá khỏi máy (vẫn còn trong {from}). Tiếp tục?",
+    "blocked": "Link cài đặt này dùng repo dữ liệu khác. Máy này còn 1 thay đổi chưa tải lên {repo}; cài đặt bây giờ sẽ làm mất nó. | Link cài đặt này dùng repo dữ liệu khác. Máy này còn {n} thay đổi chưa tải lên {repo}; cài đặt bây giờ sẽ làm mất chúng.",
+    "blockedUnknown": "Link cài đặt này dùng repo dữ liệu khác và máy này có thể còn thay đổi chưa tải lên {repo}. Chưa thay đổi gì.",
+    "blockedHint": "Hãy đồng bộ bằng key hiện tại trước (hoặc xuất bản sao lưu), rồi bấm Thử lại. Chưa thay đổi gì trên máy này.",
+    "syncOld": "Đồng bộ bằng key hiện tại trước",
+    "cancelled": "Đã huỷ cài đặt. Chưa thay đổi gì trên máy này.",
+    "clearFailed": "Không xoá được dữ liệu trên máy cho repo mới. Đã dừng cài đặt; key và dữ liệu hiện tại giữ nguyên."
   },
   "welcome": {
     "title": "Chưa cài đặt",

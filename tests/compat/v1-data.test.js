@@ -34,7 +34,7 @@ const { c1, c2, c3, c4, c5, c6, co1, coVN } = EXP.ids
 const NEW_FIELDS = ['validation', 'notDuplicateOf', 'linkedCards', 'previousImages', 'career']
 
 let n = 0
-async function setup({ extract } = {}) {
+async function setup({ extract, validateAi = null } = {}) {
   const db = openDb(`compat-v1-${++n}-${Math.random()}`)
   const gh = fakeGh()
   let k = 0
@@ -42,7 +42,7 @@ async function setup({ extract } = {}) {
   const sync = createSync({ db, gh })
   const gemini = { extract: vi.fn(extract || (async () => { throw Object.assign(new Error('x'), { kind: 'quota' }) })) }
   let t = 0
-  const repo = createRepo({ db, sync, gemini, autoOcr: false, now: () => `2026-12-01T00:00:${String(++t).padStart(2, '0')}.000Z` })
+  const repo = createRepo({ db, sync, gemini, validateAi, autoOcr: false, now: () => `2026-12-01T00:00:${String(++t).padStart(2, '0')}.000Z` })
   const shas = new Map([...gh.files].map(([p, f]) => [p, f.sha]))
   return { db, gh, sync, repo, gemini, shas }
 }
@@ -221,8 +221,20 @@ describe('v1 data through the current code', () => {
     await repo.processPending(); await repo.idle(); await sync.push()
     const orig = byId(V1_CARDS).get(c6)
     const pushed = remote(gh, `cards/${c6}.json`)
-    expect(pushed).toMatchObject({ status: 'done', ocrBy: 'gemini', ocrError: null, name: '山本 花子', companyId: c4 && byId(V1_CARDS).get(c4).companyId })
+    // the OCR'd company is the existing v1 company of the EN card (matched by name)
+    const exampleTrading = V1_COMPANIES.find(co => co.name === 'Example Trading Ltd.').id
+    expect(pushed.status).toBe('done')
+    expect(pushed.ocrBy).toBe('gemini')
+    expect(pushed.ocrError).toBe(null)
+    expect(pushed.name).toBe('山本 花子')
+    expect(pushed.companyRaw).toBe('Example Trading Ltd.')
+    expect(pushed.companyId).toBe(exampleTrading)
+    expect(pushed.rank).toBe(7)
+    expect(pushed.ocrSnapshot).toMatchObject({ name: '山本 花子', companyRaw: 'Example Trading Ltd.' })
+    expect(pushed.updatedAt > orig.updatedAt).toBe(true)
     expectPreserved(orig, pushed, { changed: ['updatedAt', 'status', 'ocrBy', 'ocrError', 'name', 'companyRaw', 'companyId', 'rank'], added: ['validation', 'ocrSnapshot'] })
+    // still exactly the v1 company set: no duplicate company created
+    expect([...gh.files.keys()].filter(p => p.startsWith('companies/')).sort()).toEqual(V1_COMPANIES.map(c => `companies/${c.id}.json`).sort())
   })
 
   it('a v1 device editing the same card concurrently: both edits kept, no v1 key lost', async () => {
@@ -238,4 +250,109 @@ describe('v1 data through the current code', () => {
     expect(pushed).toMatchObject({ title: '本部長', rank: 3, memo: 'from v1.1' })
     expectPreserved(orig, pushed, { changed: ['updatedAt', 'memo', 'title', 'rank'], added: ['validation'] })
   })
+  // ---- regressions: v1.1 actions on v1 records never lose a v1 key or image ----
+  const b64Of = p => FIX.get(p).toString('base64')
+  const remoteWithContent = (gh, p) => [...gh.files].filter(([, f]) => f.content === b64Of(p)).map(([k]) => k)
+
+  it('overwriteCard on two v1 cards: old card keeps every v1 key, old position + images kept, new card removed', async () => {
+    const { gh, sync, repo } = env
+    await sync.pull()
+    const o = byId(V1_CARDS).get(c1), nw = byId(V1_CARDS).get(c3)
+    await repo.overwriteCard(c1, c3)
+    await repo.idle(); await sync.push(); await sync.push()
+    const pushed = remote(gh, `cards/${c1}.json`)
+    for (const k of Object.keys(o)) expect(pushed, k).toHaveProperty(k)
+    expect(pushed).toMatchObject({ id: c1, createdAt: o.createdAt, companyId: o.companyId, metAt: o.metAt, metPlace: o.metPlace, title: nw.title, deptPath: nw.deptPath })
+    expect(pushed.memo).toContain(o.memo)
+    expect(pushed.career).toEqual([expect.objectContaining({ title: o.title, deptPath: o.deptPath, companyId: o.companyId })])
+    // replaced printed values kept in the career entry
+    expect(pushed.career[0].replaced).toMatchObject({ name: o.name, companyRaw: o.companyRaw })
+    // phones / emails united: nothing of the old card dropped
+    for (const ph of o.phones) expect(pushed.phones).toContainEqual(ph)
+    for (const e of o.emails) expect(pushed.emails).toContain(e)
+    // address / website: the new card printed none -> the old values stay
+    expect(pushed.address).toBe(o.address)
+    expect(pushed.website).toBe(o.website)
+    // images: the old front survives as a previous image, the new front is now the card's front
+    expect(pushed.previousImages.length).toBe(1)
+    expect(remoteWithContent(gh, `images/${c1}-front.jpg`)).toEqual(expect.arrayContaining(pushed.previousImages))
+    expect(gh.files.get(`images/${c1}-front.jpg`).content).toBe(b64Of(`images/${c3}-front.jpg`))
+    expect(gh.files.has(`cards/${c3}.json`)).toBe(false)
+    expect(gh.files.has(`images/${c3}-front.jpg`)).toBe(false)
+    // every other v1 card / company / image untouched
+    const touched = [`cards/${c1}.json`, `cards/${c3}.json`, `images/${c1}-front.jpg`, `images/${c3}-front.jpg`]
+    for (const [p, sha] of env.shas) if (!touched.includes(p)) expect(gh.files.get(p)?.sha, p).toBe(sha)
+  })
+
+  it('mergeCards on two v1 cards: kept card keeps every v1 key/value, dropped images kept as previous images', async () => {
+    const { gh, sync, repo } = env
+    await sync.pull()
+    const k = byId(V1_CARDS).get(c2), d = byId(V1_CARDS).get(c4)
+    await repo.mergeCards(c2, c4, {})
+    await repo.idle(); await sync.push(); await sync.push()
+    const pushed = remote(gh, `cards/${c2}.json`)
+    // keep's non-empty values win by default; memo / tags are combined
+    expectPreserved(k, pushed, { changed: ['updatedAt', 'memo', 'tags'], added: ['validation', 'previousImages', 'career', 'notDuplicateOf', 'linkedCards'] })
+    expect(pushed.memo).toBe(d.memo)                 // keep's memo was empty
+    expect(pushed.tags).toEqual(d.tags)
+    expect(pushed.previousImages).toEqual([`images/${c2}-prev-1.jpg`])
+    expect(gh.files.get(`images/${c2}-prev-1.jpg`).content).toBe(b64Of(`images/${c4}-front.jpg`))
+    expect(gh.files.get(`images/${c2}-back.jpg`).sha).toBe(env.shas.get(`images/${c2}-back.jpg`))
+    expect(gh.files.get(`images/${c2}-front.jpg`).sha).toBe(env.shas.get(`images/${c2}-front.jpg`))
+    expect(gh.files.has(`cards/${c4}.json`)).toBe(false)
+  })
+
+  it('re-reading a v1 done card keeps manual edits and every v1 key', async () => {
+    const ocr = { name: '佐藤 健一', nameKana: 'さとう けんいち', nameLatin: 'Kenichi Sato', companyRaw: '株式会社サンプル物産', deptPath: ['営業本部', '第二営業部'],
+      title: '本部長', rank: 3, phones: [{ type: 'office', value: '03-5555-0101' }], emails: ['k.sato@sample-bussan.example.jp'], address: '', website: '' }
+    env = await setup({ extract: async () => ocr })
+    const { gh, sync, repo } = env
+    await sync.pull()
+    const o = byId(V1_CARDS).get(c1)
+    await repo.reread(c1)
+    await repo.idle(); await sync.push()
+    const pushed = remote(gh, `cards/${c1}.json`)
+    expect(pushed).toMatchObject({ status: 'done', title: '本部長', rank: 3, memo: 'Key contact', metAt: o.metAt, metPlace: o.metPlace, thumb: o.thumb })
+    expect(pushed).not.toHaveProperty('rereadFrom')
+    // values the new read did not print stay as they were; OCR values never edited by hand follow the new read (v1 rule)
+    expect(pushed.address).toBe(o.address)
+    expect(pushed.website).toBe(o.website)
+    expect(pushed.phones).toEqual(ocr.phones)
+    expectPreserved(o, pushed, { changed: ['updatedAt', 'title', 'rank', 'phones', 'ocrSnapshot'], added: ['validation'] })
+  })
+
+  it('AI validation of a v1 card only adds validation.ai', async () => {
+    const validateAi = vi.fn(async () => ({ model: 'm', results: [{ code: 'A1', field: 'company', level: 'ok', message: 'ok', suggestion: null, sources: [], value: null }], sources: [] }))
+    env = await setup({ validateAi })
+    const { gh, sync, repo } = env
+    await sync.pull()
+    await repo.validateAi(c1)
+    await repo.idle(); await sync.push()
+    expect(validateAi).toHaveBeenCalledTimes(1)
+    const pushed = remote(gh, `cards/${c1}.json`)
+    expectPreserved(byId(V1_CARDS).get(c1), pushed, { changed: ['updatedAt'], added: ['validation'] })
+    expect(pushed.validation.ai).toMatchObject({ status: 'done', model: 'm', stale: false, results: [expect.objectContaining({ code: 'A1' })] })
+  })
+
+  for (const keep of ['local', 'remote']) {
+    it(`conflict with a v1 device, keep ${keep}: no v1 key lost`, async () => {
+      const { db, gh, sync, repo } = env
+      await sync.pull()
+      const orig = byId(V1_CARDS).get(c1)
+      const v1Remote = { ...orig, title: '本部長', rank: 3, memo: 'v1 memo', updatedAt: '2026-12-01T05:00:00.000Z' }
+      gh.files.set(`cards/${c1}.json`, { sha: 'v1edit', content: utf8ToB64(JSON.stringify(v1Remote, null, 2)) })
+      await repo.updateCard(c1, { title: '課長', memo: 'v1.1 memo' })
+      await repo.idle(); await sync.push()
+      expect((await db.conflicts.get(`cards/${c1}.json`)).fields.sort()).toEqual(['memo', 'rank', 'title'])
+      await sync.resolve(`cards/${c1}.json`, keep)
+      await sync.push()
+      expect(await db.conflicts.count()).toBe(0)
+      expect(await db.outbox.count()).toBe(0)
+      const pushed = remote(gh, `cards/${c1}.json`)
+      const want = keep === 'local' ? { title: '課長', memo: 'v1.1 memo' } : { title: '本部長', memo: 'v1 memo' }
+      expect(pushed).toMatchObject(want)
+      expectPreserved(orig, pushed, { changed: ['updatedAt', 'title', 'rank', 'memo'], added: ['validation'] })
+      expect(await db.cards.get(c1)).toMatchObject(want)
+    })
+  }
 })

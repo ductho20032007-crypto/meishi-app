@@ -2,7 +2,9 @@
 import { describe, it, expect } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { parseArgs, makeSnapshot, countByFolder, compareSnapshots, formatCompare, assertOutsideRepo } from '../../scripts/repo-snapshot.mjs'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { parseArgs, makeSnapshot, countByFolder, compareSnapshots, formatCompare, assertOutsideRepo, parseSnapshot, assertSameRepo } from '../../scripts/repo-snapshot.mjs'
 
 const ROOT = join(import.meta.dirname, '../..')
 const before = makeSnapshot('o/meishi-data', [
@@ -49,5 +51,30 @@ describe('repo-snapshot', () => {
     expect(() => assertOutsideRepo(join(ROOT, 'snap.json'), ROOT)).toThrow(/inside the app repo/)
     expect(() => assertOutsideRepo(join(ROOT, 'tests', 'x.json'), ROOT)).toThrow()
     expect(() => assertOutsideRepo(join(tmpdir(), 'snap.json'), ROOT)).not.toThrow()
+  })
+  it('a malformed snapshot file is rejected', () => {
+    const ok = JSON.stringify(before)
+    expect(parseSnapshot(ok)).toEqual(before)
+    expect(() => parseSnapshot('{')).toThrow(/not JSON/)
+    expect(() => parseSnapshot('[]')).toThrow(/not a snapshot/)
+    expect(() => parseSnapshot(JSON.stringify({ repo: 'o/r', count: 0 }))).toThrow(/paths/)
+    expect(() => parseSnapshot(JSON.stringify({ repo: 'o/r', count: 0, paths: [] }))).toThrow(/paths/)
+    expect(() => parseSnapshot(JSON.stringify({ ...before, count: 4 }))).toThrow(/count 4 does not match 5/)
+    expect(() => parseSnapshot(JSON.stringify({ ...before, paths: { ...before.paths, 'cards/a.json': 1 } }))).toThrow(/bad sha/)
+    expect(() => parseSnapshot(JSON.stringify({ ...before, repo: '' }))).toThrow(/repo/)
+  })
+  it('snapshot of another repo is an error (case / URL form ignored)', () => {
+    expect(() => assertSameRepo('Owner/Meishi-Data', 'owner/meishi-data')).not.toThrow()
+    expect(() => assertSameRepo('owner/meishi-data', 'owner/other')).toThrow(/live repo is owner\/other/)
+  })
+  it('CLI: --compare with a malformed file exits 2 before any network / env access', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'meishi-snap-'))
+    try {
+      const f = join(dir, 'bad.json')
+      writeFileSync(f, JSON.stringify({ repo: 'o/r', count: 3, paths: {} }))
+      const r = spawnSync(process.execPath, [join(ROOT, 'scripts/repo-snapshot.mjs'), '--compare', f], { encoding: 'utf8' })
+      expect(r.status).toBe(2)
+      expect(r.stderr).toMatch(/count 3 does not match 0/)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })
