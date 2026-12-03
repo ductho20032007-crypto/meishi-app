@@ -246,6 +246,18 @@ describe('cross-device OCR lock', () => {
     expect('ocrLock' in (await card(d.db, id))).toBe(false)
     d.repo.dispose()
   })
+  it('abort (dispose) while reading releases the own lock of this device', async () => {
+    const g = gate()
+    const d = device({ extract: async () => { await g.p; return { ...OCR } } })
+    const id = await d.repo.createCard({ front: img('f') })
+    const run = d.repo.runOcr(id).catch(() => {})
+    await tick(20)
+    expect((await card(d.db, id)).ocrLock?.device).toBe('dev-a')
+    d.repo.dispose()
+    g.open()
+    await run
+    expect('ocrLock' in (await card(d.db, id))).toBe(false)
+  })
   it('lock cleared after a failed read (same write as the error)', async () => {
     const d = device({ extract: async () => { throw new GeminiError('network', 0, 'offline') } })
     const id = await d.repo.createCard({ front: img('f') })

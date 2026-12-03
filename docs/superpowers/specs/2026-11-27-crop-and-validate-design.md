@@ -149,6 +149,7 @@ Không dùng số office/fax (dùng chung cả công ty). Bỏ qua cặp đã đ
 `career: [{ until, companyId, deptPath, title, rank, image }]` (mặc định `[]`).
 Khi xung đột đồng bộ: các mảng này hợp nhất (union; `career` theo khoá `until+companyId+title+deptPath`) như `tags`.
 **Lưu ý:** union không có xoá — nếu sau này thêm "bỏ liên kết" / "bỏ đánh dấu không trùng" thì cần tombstone (vd `unlinked: [{ id, at }]`), nếu không thiết bị khác sẽ hợp nhất lại mục đã xoá.
+**Lưu ý (merge):** các trường union có thể giữ lại id của thẻ đã bị xoá, hoặc mất một liên kết được thêm đồng thời trên thiết bị khác trong lúc merge; UI lọc bỏ các id không còn tồn tại (không hiển thị thẻ thiếu).
 Bổ sung sau review Task 7: chỉ thẻ đã đọc xong (`status: 'done'`, không `rereadFrom`) mới được ghi đè vào / gộp đi (`kind: 'pending'`);
 Ghi đè **hợp nhất** phones/emails (thẻ mới trước, bỏ trùng theo giá trị chuẩn hoá) và lấy deptPath + title cùng nhau từ thẻ mới;
 entry `career` có thêm `replaced: { name?, nameKana?, nameLatin?, companyRaw?, address?, website? }` (giá trị cũ bị thay); khi công ty/bộ phận/chức danh không đổi mà vẫn có giá trị bị thay → entry `{ kind: 'info', until, image, replaced }` (entry không có `kind` = đổi vị trí);

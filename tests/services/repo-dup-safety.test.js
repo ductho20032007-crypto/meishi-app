@@ -196,7 +196,7 @@ describe('every card field is classified for overwrite / merge', () => {
     const { PRINTED_FIELDS, SPECIAL_FIELDS } = await import('../../src/services/repo.js')
     const s = setup()
     const id = await s.repo.createCard({ front: img('F') })
-    const keys = new Set([...Object.keys(await s.db.cards.get(id)), 'ocrSnapshot', 'rereadFrom', 'notDuplicateOf', 'linkedCards', 'previousImages', 'career'])
+    const keys = new Set([...Object.keys(await s.db.cards.get(id)), 'ocrSnapshot', 'rereadFrom', 'notDuplicateOf', 'linkedCards', 'previousImages', 'career', 'ocrLock'])
     const unknown = [...keys].filter(k => !PRINTED_FIELDS.includes(k) && !SPECIAL_FIELDS.includes(k))
     expect(unknown).toEqual([])
   })
@@ -218,5 +218,23 @@ describe('R1: position unchanged but printed info replaced -> an info career ent
     const i1 = { kind: 'info', until: '2026-11-01', image: 'a', replaced: { address: 'X' } }
     const i2 = { kind: 'info', until: '2026-11-01', image: 'b', replaced: { address: 'Y' } }
     expect(unionCareer([i1], [{ ...i1, image: 'c' }, i2])).toEqual([i1, i2])
+  })
+})
+
+describe('release prep: ocrLock and reportsTo in overwrite / merge', () => {
+  const lock = { device: 'dev-x', at: '2026-11-28T08:59:00.000Z', kind: 'ocr' }
+  it('overwrite keeps reportsTo when the position is unchanged, resets it when it changed; ocrLock never survives', async () => {
+    const { overwriteRecord } = await import('../../src/services/repo.js')
+    const o = base({ id: 'o', title: '課長', deptPath: ['営業部'], reportsTo: 'boss', ocrLock: lock })
+    const same = overwriteRecord(o, base({ id: 'n', title: '課長', deptPath: ['営業部'], ocrLock: lock }), { t: 'T', until: 'U' })
+    expect(same.reportsTo).toBe('boss')
+    expect('ocrLock' in same).toBe(false)
+    const moved = overwriteRecord(o, base({ id: 'n', title: '部長', deptPath: ['営業部'] }), { t: 'T', until: 'U' })
+    expect(moved.reportsTo).toBeNull()
+  })
+  it('merge drops ocrLock', async () => {
+    const { mergeRecord } = await import('../../src/services/repo.js')
+    const r = mergeRecord(base({ id: 'k', ocrLock: lock }), base({ id: 'd', ocrLock: lock }), {}, { t: 'T' })
+    expect('ocrLock' in r).toBe(false)
   })
 })

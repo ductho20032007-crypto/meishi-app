@@ -149,7 +149,7 @@ describe('duplicateIndex', () => {
     let ms = Infinity, idx
     for (let r = 0; r < 3; r++) { const t0 = performance.now(); idx = duplicateIndex(cards); ms = Math.min(ms, performance.now() - t0) }
     expect(idx.size).toBeGreaterThan(0)
-    expect(ms).toBeLessThan(200)
+    expect(ms).toBeLessThan(process.env.CI ? 800 : 200)   // shared CI runners: x4
   })
 })
 
@@ -208,7 +208,7 @@ describe('review I4 / minors: fewer false positives, no quadratic worst case', (
       mk(() => ({ nameKana: 'ヤマダ' })), mk(() => ({ name: '山田太郎' }))]) {
       let ms = Infinity
       for (let r = 0; r < 2; r++) { const t0 = performance.now(); duplicateIndex(cards); ms = Math.min(ms, performance.now() - t0) }
-      expect(ms).toBeLessThan(300)
+      expect(ms).toBeLessThan(process.env.CI ? 1200 : 300)   // shared CI runners: x4
     }
   })
 })

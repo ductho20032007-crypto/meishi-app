@@ -288,6 +288,8 @@ export function createRepo({ db, sync, gemini, validateAi: validator = null, now
       if (FATAL.has(kind)) { paused = true; setState({ error: kind }); throw e }
     } finally {
       controllers.delete(id)
+      // aborted (dispose / delete / re-read): free this device's lock; no-op when the card is gone or the lock is not ours
+      if (ctl.signal.aborted) await releaseLock(id)
       setState({ runningId: null })
     }
   }
@@ -745,7 +747,7 @@ const empty = v => v == null || v === '' || (Array.isArray(v) && v.length === 0)
 const OCR_KEYS = ['status', 'ocrBy', 'ocrError', 'rereadFrom']
 // handled explicitly; every other key (printed-card fields, future fields) follows the field rule
 const SPECIAL = new Set(['id', 'createdAt', 'updatedAt', 'validation', 'tags', 'memo', 'career', 'previousImages', 'notDuplicateOf',
-  'linkedCards', 'reportsTo', 'hasBack', 'thumb', 'companyId', ...OCR_KEYS])
+  'linkedCards', 'reportsTo', 'hasBack', 'thumb', 'companyId', 'ocrLock', ...OCR_KEYS])
 // every card field must be in one of these two lists (test): printed fields follow the overwrite / merge field rules
 export const PRINTED_FIELDS = ['name', 'nameKana', 'nameLatin', 'companyRaw', 'deptPath', 'title', 'rank', 'phones', 'emails', 'address', 'website',
   'ocrSnapshot', 'metAt', 'metPlace']
@@ -806,12 +808,13 @@ export function overwriteRecord(o, nw, { t, prevImages = [], careerImage = null,
     id: o.id, createdAt: o.createdAt, updatedAt: t,
     tags: unionList(o.tags, nw.tags), memo: joinMemo(o.memo, nw.memo),
     thumb: nw.thumb || o.thumb || '', hasBack: !!nw.hasBack,
-    reportsTo: null,   // the new position: boss inferred again by the org chart
+    reportsTo: samePos(o, rec) && o.reportsTo !== nw.id ? (o.reportsTo ?? null) : null,   // unchanged position keeps the boss; a new one is inferred again by the org chart
     previousImages: unionList(o.previousImages, prevImages, nw.previousImages),
     career: unionCareer(o.career, nw.career, career ? [career] : []),
     notDuplicateOf: otherIds([o.notDuplicateOf, nw.notDuplicateOf], o.id, nw.id),
     linkedCards: otherIds([o.linkedCards, nw.linkedCards], o.id, nw.id)
   })
+  delete rec.ocrLock   // a lock is per device / per read, never carried into a finished record
   const hasNewAi = nw.validation?.ai && typeof nw.validation.ai === 'object'
   return validated(hasNewAi ? nw : o, rec, t)
 }
@@ -830,6 +833,7 @@ export function mergeRecord(k, d, choices, { t, prevImages = [] }) {
   // rank follows the chosen title unless chosen itself
   if (!choices.rank && choices.title) rec.rank = choices.title === 'drop' ? d.rank ?? rankFor(d.title) : k.rank ?? null
   if (rec.reportsTo === k.id || rec.reportsTo === d.id) rec.reportsTo = null
+  delete rec.ocrLock
   Object.assign(rec, {
     id: k.id, createdAt: k.createdAt, updatedAt: t,
     tags: unionList(k.tags, d.tags), memo: joinMemo(k.memo, d.memo),
