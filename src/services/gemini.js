@@ -26,7 +26,10 @@ Rules:
 - phones: type mobile for 携帯/mobile/di động/DĐ, Japanese numbers starting 070/080/090, and Vietnamese mobile numbers (+84 3x/5x/7x/8x/9x or 03x/05x/07x/08x/09x); Japanese 050 IP phones are office; fax for FAX; otherwise office.
 - Unknown fields: "" or [].`
 
-export const DEFAULT_MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash']
+// flash-lite last: answers when the flash models hang or are overloaded (2026-12-06: flash timed out, lite ~2 s)
+export const DEFAULT_MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest']
+// OCR answers in seconds; a model that has not answered by then is hung -> next model sooner
+export const OCR_TIMEOUT_MS = 40000
 // Reduce "thinking" for speed (OCR needs no reasoning). Sent only when the model accepts it.
 export const THINKING_CONFIG = { thinkingLevel: 'low' }
 const MISSING = /not found|no longer available|not supported for generateContent/i
@@ -69,10 +72,10 @@ export function createGemini({ key, model, fetch = globalThis.fetch.bind(globalT
   const models = Array.isArray(model) && model.length ? model : model ? [model] : DEFAULT_MODELS
   const noThinking = new Set()
   const noJsonMode = new Set()
-  async function call(url, init, userSignal) {
+  async function call(url, init, userSignal, ms = timeoutMs) {
     if (userSignal?.aborted) throw new GeminiError('aborted', 0, 'aborted')
     let r
-    try { r = await fetch(url, { ...init, signal: makeSignal(userSignal, timeoutMs), headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' } }) }
+    try { r = await fetch(url, { ...init, signal: makeSignal(userSignal, Math.min(timeoutMs, ms ?? Infinity)), headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' } }) }
     catch (e) {
       if (userSignal?.aborted) throw new GeminiError('aborted', 0, 'aborted')
       if (e?.name === 'TimeoutError') throw new GeminiError('timeout', 0, 'request timed out')
@@ -84,16 +87,16 @@ export function createGemini({ key, model, fetch = globalThis.fetch.bind(globalT
   // One generateContent call on model m. body = request body (generationConfig may be absent).
   // Per-model fallbacks on a 400: drop thinkingConfig; drop JSON mode (responseMimeType + responseSchema) when
   // the model rejects it together with tools (the caller then parses JSON from text).
-  async function generate(m, body, { thinking, signal }) {
+  async function generate(m, body, { thinking, signal, timeoutMs: ms }) {
     const gc = { ...(body.generationConfig || {}) }
     if (thinking && !noThinking.has(m)) gc.thinkingConfig = THINKING_CONFIG
     if (noJsonMode.has(m)) { delete gc.responseMimeType; delete gc.responseSchema }
     const b = { ...body, generationConfig: gc }
-    try { return await call(`${base}/models/${m}:generateContent`, { method: 'POST', body: JSON.stringify(b) }, signal) }
+    try { return await call(`${base}/models/${m}:generateContent`, { method: 'POST', body: JSON.stringify(b) }, signal, ms) }
     catch (e) {
       if (e.status !== 400) throw e
-      if (gc.thinkingConfig && /thinking/i.test(e.message)) { noThinking.add(m); return generate(m, body, { thinking, signal }) }
-      if (gc.responseMimeType && b.tools && JSON_MODE.test(e.message)) { noJsonMode.add(m); return generate(m, body, { thinking, signal }) }
+      if (gc.thinkingConfig && /thinking/i.test(e.message)) { noThinking.add(m); return generate(m, body, { thinking, signal, timeoutMs: ms }) }
+      if (gc.responseMimeType && b.tools && JSON_MODE.test(e.message)) { noJsonMode.add(m); return generate(m, body, { thinking, signal, timeoutMs: ms }) }
       throw e
     }
   }
@@ -105,15 +108,16 @@ export function createGemini({ key, model, fetch = globalThis.fetch.bind(globalT
   // parse(json, model) throws GeminiError('bad_response') for an unusable answer (-> next model).
   // nextOnBadRequest: a 400 bad_request (not auth/region) tries the next model too (AI validation: a model may not
   // support grounding); the last one is thrown when every model failed. Resolves { value, model }.
-  async function callGemini({ body, parse, thinking = false, signal, nextOnBadRequest = false }) {
-    let busy = null, quota = null, last = null, allDaily = true
+  async function callGemini({ body, parse, thinking = false, signal, nextOnBadRequest = false, timeoutMs: ms }) {
+    let busy = null, quota = null, net = null, last = null, allDaily = true
     for (const m of models) {
-      try { return { value: parse(await withRetry(m, body, { thinking, signal }), m), model: m } }
+      try { return { value: parse(await withRetry(m, body, { thinking, signal, timeoutMs: ms }), m), model: m } }
       catch (e) {
         // daily = every model that answered (a missing model did not) failed with a per-day quota error
         if (e.kind !== 'model' && !(e.kind === 'quota' && e.daily)) allDaily = false
         if (e.kind === 'busy' || e.kind === 'timeout') busy = e // timeout: next model, never retried on the same one
         else if (e.kind === 'quota') quota = e // quotas are per model: try the next one
+        else if (e.kind === 'network') net = e // a hung request the browser/OS dropped: try the next model
         else if (e.kind !== 'model' && e.kind !== 'bad_response' && !(nextOnBadRequest && e.kind === 'bad_request')) throw e
         last = e
       }
@@ -121,6 +125,7 @@ export function createGemini({ key, model, fetch = globalThis.fetch.bind(globalT
     if (busy) throw busy.kind === 'busy' ? busy : new GeminiError('busy', 0, busy.message)
     // daily only when every answering model said "per day" (a per-minute 429, bad response, ... = retry soon)
     if (quota) throw new GeminiError('quota', quota.status, quota.message, allDaily && !!quota.daily)
+    if (net) throw net
     throw last
   }
   function parse(j) {
@@ -140,7 +145,7 @@ export function createGemini({ key, model, fetch = globalThis.fetch.bind(globalT
       const parts = [{ text: OCR_PROMPT }]
       images.forEach((i, n) => parts.push({ text: `Image ${n + 1} = ${n === 0 ? 'front' : 'back'}` }, { inlineData: { mimeType: i.mimeType, data: i.data } }))
       const body = { contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', responseSchema: OCR_SCHEMA, temperature: 0 } }
-      return (await callGemini({ body, parse, thinking: true, signal })).value
+      return (await callGemini({ body, parse, thinking: true, signal, timeoutMs: OCR_TIMEOUT_MS })).value
     }
   }
 }

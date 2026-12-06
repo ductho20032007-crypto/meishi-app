@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { createGemini, mergeOcr, sanitizeOcr, DEFAULT_MODELS, THINKING_CONFIG } from '../../src/services/gemini.js'
+import { createGemini, mergeOcr, sanitizeOcr, DEFAULT_MODELS, THINKING_CONFIG, OCR_TIMEOUT_MS } from '../../src/services/gemini.js'
 const ok = obj => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(obj) }] } }] }), { status: 200 })
 const err = (status, message, extra = {}) => new Response(JSON.stringify({ error: { message, ...extra } }), { status })
 const card = { name: 'N', title: '課長', deptPath: [], rank: 5 }
@@ -74,11 +74,6 @@ describe('gemini error classes', () => {
   it('non-JSON error body still classifies by status', async () => {
     expect(await kindOf(() => new Response('<html>', { status: 502 }))).toBe('busy')
   })
-  it('network error rejects immediately with kind network', async () => {
-    const fetch = vi.fn().mockRejectedValue(new TypeError('fetch failed'))
-    await expect(createGemini({ key: 'K', fetch, sleep }).extract([])).rejects.toMatchObject({ kind: 'network' })
-    expect(fetch).toHaveBeenCalledTimes(1)
-  })
   it('bad_request / auth / region do not fall back', async () => {
     const fetch = vi.fn().mockImplementation(async () => err(400, 'Invalid JSON payload'))
     await expect(createGemini({ key: 'K', fetch, sleep }).extract([])).rejects.toMatchObject({ kind: 'bad_request' })
@@ -105,7 +100,32 @@ describe('gemini fallback / retry', () => {
     const fetch = vi.fn().mockResolvedValueOnce(err(404, 'models/x is not found')).mockResolvedValueOnce(err(400, 'This model is no longer available to new users')).mockResolvedValueOnce(ok(card))
     const g = createGemini({ key: 'K', fetch, sleep })
     expect((await g.extract([])).name).toBe('N')
-    expect(fetch.mock.calls.map(modelOf)).toEqual(DEFAULT_MODELS)
+    expect(fetch.mock.calls.map(modelOf)).toEqual(DEFAULT_MODELS.slice(0, 3))
+  })
+  it('ends the fallback list with flash-lite models', () => {
+    expect(DEFAULT_MODELS.slice(-2)).toEqual(['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'])
+  })
+  it('moves on to the next model after a network error (hung request dropped)', async () => {
+    const fetch = vi.fn().mockRejectedValueOnce(new TypeError('Load failed')).mockResolvedValueOnce(ok(card))
+    expect((await createGemini({ key: 'K', fetch, sleep }).extract([])).name).toBe('N')
+    expect(fetch.mock.calls.map(modelOf)).toEqual([DEFAULT_MODELS[0], DEFAULT_MODELS[1]])
+  })
+  it('rejects with kind network when every model fails on the network', async () => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(createGemini({ key: 'K', fetch, sleep }).extract([])).rejects.toMatchObject({ kind: 'network' })
+    expect(fetch).toHaveBeenCalledTimes(DEFAULT_MODELS.length)
+  })
+  it('OCR uses the short per-model timeout (never longer than the client timeout)', async () => {
+    const spy = vi.spyOn(AbortSignal, 'timeout')
+    try {
+      const fetch = vi.fn().mockImplementation(async () => ok(card))
+      await createGemini({ key: 'K', fetch, sleep }).extract([])
+      expect(spy).toHaveBeenLastCalledWith(OCR_TIMEOUT_MS)
+      await createGemini({ key: 'K', fetch, sleep, timeoutMs: 15 }).extract([])
+      expect(spy).toHaveBeenLastCalledWith(15)
+      await createGemini({ key: 'K', fetch, sleep }).callGemini({ body: { contents: [] }, parse: j => j })
+      expect(spy).toHaveBeenLastCalledWith(150000)
+    } finally { spy.mockRestore() }
   })
   it('retries without thinkingConfig when unsupported', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(err(400, 'Thinking level is not supported for this model')).mockImplementation(async () => ok(card))
