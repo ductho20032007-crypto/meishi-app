@@ -24,16 +24,19 @@ const current = ref('front')
 const preparing = ref(false)
 const error = ref('')
 const note = ref('')
-const input = ref(null)
+const input = ref(null)      // camera (capture attribute)
+const libInput = ref(null)   // photo library (no capture attribute -> the OS picker offers the library)
 let target = 'front'
 let alive = true
 
-function openCamera(side) {
+function pick(el, side) {
   target = side
-  if (!input.value) return
-  input.value.value = ''
-  input.value.click()
+  if (!el) return
+  el.value = ''
+  el.click()
 }
+const openCamera = side => pick(input.value, side)
+const openLibrary = side => pick(libInput.value, side)
 const release = s => { if (s?.url) URL.revokeObjectURL(s.url) }
 // file = the cropped JPEG; rotation re-encodes it, rotate 0 uses it as is
 async function setSide(side, file, rotate) {
@@ -182,6 +185,7 @@ onBeforeUnmount(() => { alive = false; clearImages(); closeCrop() })
     </header>
 
     <input ref="input" type="file" accept="image/*" capture="environment" class="visually-hidden" tabindex="-1" aria-hidden="true" @change="onFile">
+    <input ref="libInput" type="file" accept="image/*" class="visually-hidden" tabindex="-1" aria-hidden="true" data-test="lib-input" @change="onFile">
 
     <section class="stage">
       <button v-if="!shown" ref="shootBtn" type="button" class="shoot" :disabled="preparing" @click="openCamera('front')">
@@ -189,11 +193,13 @@ onBeforeUnmount(() => { alive = false; clearImages(); closeCrop() })
         <span class="shoot-t">{{ preparing ? t('capture.preparing') : t('capture.take') }}</span>
         <span class="shoot-h">{{ t('capture.takeHint') }}</span>
       </button>
+      <button v-if="!shown" type="button" class="tool hit" :disabled="preparing" data-test="pick-library" @click="openLibrary('front')"><Icon name="image" :size="18" />{{ t('capture.pickLibrary') }}</button>
       <template v-else>
         <img :src="shown.url" :alt="current === 'back' ? t('capture.backSide') : t('capture.front')" class="photo">
         <div class="tools">
           <button type="button" class="tool hit" :disabled="preparing" @click="rotate"><Icon name="rotate" :size="18" />{{ t('capture.rotate') }}</button>
           <button ref="retakeBtn" type="button" class="tool hit" :disabled="preparing" @click="openCamera(current)"><Icon name="camera" :size="18" />{{ t('capture.retake') }}</button>
+          <button type="button" class="tool hit" :disabled="preparing" data-test="replace-library" @click="openLibrary(current)"><Icon name="image" :size="18" />{{ t('capture.library') }}</button>
           <button v-if="current === 'back'" type="button" class="tool hit" @click="removeBack"><Icon name="trash" :size="18" />{{ t('capture.removeBack') }}</button>
         </div>
       </template>
@@ -209,9 +215,13 @@ onBeforeUnmount(() => { alive = false; clearImages(); closeCrop() })
         <span class="mini"><img :src="sides.back.url" alt=""></span>
         <span>{{ t('capture.backSide') }}</span>
       </button>
-      <button v-else type="button" class="side add" :disabled="!sides.front || preparing" @click="openCamera('back')">
-        <Icon name="plus" :size="18" />{{ t('capture.addBack') }}
-      </button>
+      <div v-else class="add-wrap">
+        <button type="button" class="side add" :disabled="!sides.front || preparing" @click="openCamera('back')">
+          <Icon name="plus" :size="18" />{{ t('capture.addBack') }}
+        </button>
+        <button type="button" class="side add lib" :disabled="!sides.front || preparing" :aria-label="t('capture.addBackLibrary')" :title="t('capture.addBackLibrary')"
+          data-test="back-library" @click="openLibrary('back')"><Icon name="image" :size="18" /></button>
+      </div>
     </div>
 
     <p v-if="error" class="msg err" role="alert"><Icon name="alert" :size="16" />{{ error }}</p>
@@ -274,6 +284,9 @@ onBeforeUnmount(() => { alive = false; clearImages(); closeCrop() })
   padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--ink); text-align: left;
 }
 .side.on { border: 2px solid var(--accent); padding: 0 11px; }
+.add-wrap { display: flex; gap: 6px; min-width: 0; }
+.add-wrap .side.add:first-child { flex: 1; min-width: 0; }
+.side.add.lib { flex: none; width: 52px; padding: 0; }
 .side.add { border: 1.5px dashed var(--faint); background: transparent; justify-content: center; gap: 8px; font-weight: 500; color: var(--ink-2); }
 .mini { width: 44px; height: 28px; flex: none; border-radius: 3px; border: 1px solid #DADDE3; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); overflow: hidden; }
 .mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
