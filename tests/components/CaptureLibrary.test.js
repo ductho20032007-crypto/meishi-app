@@ -14,7 +14,6 @@ vi.mock('../../src/lib/image.js', () => ({
 }))
 
 const { default: CaptureView } = await import('../../src/views/CaptureView.vue')
-const flush = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)) }
 
 let w
 afterEach(() => { w?.unmount(); w = null; vi.clearAllMocks() })
@@ -47,7 +46,7 @@ describe('CaptureView photo library', () => {
     const file = new File(['x'], 'card.jpg', { type: 'image/jpeg' })
     Object.defineProperty(lib.element, 'files', { value: [file], configurable: true })
     await lib.trigger('change')
-    await flush(10)
-    expect(fileToCanvas).toHaveBeenCalledWith(file)
+    // startCrop waits for a paint (requestAnimationFrame) first: poll instead of a fixed number of ticks (slow CI)
+    await vi.waitFor(() => expect(fileToCanvas).toHaveBeenCalledWith(file), { timeout: 3000 })
   })
 })
